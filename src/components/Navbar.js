@@ -53,7 +53,7 @@ export default function Navbar() {
           </div>
 
           {/* Right Action Area */}
-          <div style={{ marginLeft: "auto", display: "flex", gap: "8px", alignItems: "center" }}>
+          <div className="nav-actions">
             {/* Ecosystem cross-link to ForgeHer */}
             <a
               href="https://forgeher.vercel.app"
@@ -81,24 +81,34 @@ export default function Navbar() {
             </a>
             {!isPro ? (
               <button
-                className="btn sm"
+                className="btn sm pro-badge-btn"
                 style={{
                   background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
                   boxShadow: "0 4px 14px rgba(255, 107, 44, 0.3)",
                   fontSize: "12px",
                   padding: "6px 12px",
-                  whiteSpace: "nowrap"
+                  fontWeight: "900",
+                  whiteSpace: "nowrap",
+                  color: "#0d0f12",
+                  borderRadius: "999px"
                 }}
                 onClick={() => openProModal("All Master Calisthenics Trees & Roadmaps")}
               >
-                {!trialClaimed ? "⚡ 7-Day Trial" : "👑 Get PRO"}
+                <span className="pro-badge-full">{!trialClaimed ? "⚡ 7-Day Trial" : "👑 Get PRO"}</span>
+                <span className="pro-badge-short">{!trialClaimed ? "⚡ Trial" : "👑 PRO"}</span>
               </button>
             ) : (
               <span
-                className="pill"
-                style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "11px", fontWeight: "bold" }}
+                className="pill sm pro-status-pill"
+                style={{
+                  borderColor: "var(--acc)",
+                  color: "var(--acc)",
+                  fontSize: "11px",
+                  fontWeight: "bold",
+                  background: "rgba(255, 107, 44, 0.1)"
+                }}
               >
-                👑 PRO
+                👑 PRO<span className="pro-status-suffix"> ATHLETE</span>
               </span>
             )}
 
@@ -282,6 +292,35 @@ export default function Navbar() {
                 </Link>
               ))}
             </div>
+
+            {/* Ecosystem Cross-Link to FORGE HER in Mobile Drawer */}
+            <a
+              href="https://forgeher.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="drawer-ecosystem-link"
+              onClick={() => setMobileMenuOpen(false)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "12px 14px",
+                borderRadius: "14px",
+                background: "linear-gradient(135deg, rgba(255, 112, 166, 0.12) 0%, rgba(26, 17, 24, 0.8) 100%)",
+                border: "1px solid rgba(255, 112, 166, 0.35)",
+                textDecoration: "none",
+                marginTop: "12px"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <span style={{ fontSize: "20px" }}>🌸</span>
+                <div>
+                  <b style={{ color: "#FF85A1", fontSize: "13px", display: "block" }}>Switch to FORGE HER ↗</b>
+                  <span style={{ color: "var(--mut)", fontSize: "10.5px", display: "block" }}>Women&apos;s Calisthenics & Sculpt</span>
+                </div>
+              </div>
+              <span style={{ color: "#FF85A1", fontSize: "14px", fontWeight: "900" }}>→</span>
+            </a>
 
             {!isPro && (
               <div style={{ marginTop: "24px" }}>
