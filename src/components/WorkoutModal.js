@@ -1,33 +1,33 @@
 "use client";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { CATS, EXDB } from "@/data/db";
 import { useFitness } from "@/context/FitnessContext";
 import { useAuth } from "@/context/AuthContext";
+import { parseDurationSeconds } from "@/lib/fitnessLogic";
 
 export default function WorkoutModal({ workout, onClose }) {
   const { startWorkout } = useFitness();
-  const { user, openAuthModal } = useAuth();
-  const openTimeRef = React.useRef(0);
+  const { user } = useAuth();
+  const openTimeRef = useRef(0);
 
-  React.useEffect(() => {
-    if (workout) {
-      openTimeRef.current = Date.now();
-    }
-  }, [workout?.id]);
+  useEffect(() => {
+    if (!workout) return;
+    openTimeRef.current = Date.now();
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [workout, onClose]);
 
   if (!workout) return null;
 
   const handleStart = () => {
-    if (!user) {
-      openAuthModal("Sign in or create a free account to launch the guided workout player and track your streaks.");
-      return;
-    }
-    startWorkout(workout.id);
+    startWorkout(workout);
     onClose();
   };
 
   const handleBackdropClick = (e) => {
-    // Guard against touch event bleed-through from opening card
     if (Date.now() - openTimeRef.current < 300) return;
     if (e.target === e.currentTarget) {
       onClose();
@@ -35,43 +35,61 @@ export default function WorkoutModal({ workout, onClose }) {
   };
 
   return (
-    <div className="ov show" onClick={handleBackdropClick}>
+    <div
+      className="ov show"
+      onClick={handleBackdropClick}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${workout.n} workout overview`}
+    >
       <div className="sheet">
-        <button className="xbtn" onClick={onClose}>✕</button>
-
-        <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "4px" }}>
-          <span className="pill">
-            <span className="d" style={{ background: CATS[workout.cat]?.c }}></span>
-            {CATS[workout.cat]?.n}
-          </span>
-          <span className={`pill lv${workout.lv}`}>{"●".repeat(workout.lv)} L{workout.lv}</span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
+          <div>
+            <div className="meta-row" style={{ marginBottom: "6px" }}>
+              <span style={{ color: CATS[workout.cat]?.c || "var(--acc)" }}>
+                {CATS[workout.cat]?.n || workout.cat}
+              </span>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              <span className={`lv${workout.lv}`}>Level {workout.lv}</span>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              <span>~{workout.mins} min</span>
+            </div>
+            <h3 style={{ fontSize: "24px", margin: 0 }}>{workout.n}</h3>
+            <p className="mut sm" style={{ marginTop: "4px" }}>{workout.tag}</p>
+          </div>
+          <button type="button" className="xbtn" onClick={onClose} aria-label="Close workout preview">
+            ✕
+          </button>
         </div>
 
-        <h3 style={{ fontSize: "24px" }}>{workout.n}</h3>
-        <p className="mut sm" style={{ margin: "4px 0 16px" }}>
-          {workout.tag} · ~{workout.mins} min duration
-        </p>
-
-        <ul className="rl">
+        <ul className="rl" style={{ marginTop: "16px" }}>
           {workout.ex.map((e, i) => {
             const exObj = EXDB.find((item) => item.id === e.x) || { n: e.x };
+            const hold = parseDurationSeconds(e.sec);
+            const targetText = hold.seconds > 0 ? hold.label : `${e.r} reps`;
             return (
               <li key={i}>
                 <b>{exObj.n}</b>
-                <span className="mut sm">
-                  {e.s} sets × {e.sec != null ? `${e.sec}s` : `${e.r} reps`} · {e.rest}s rest
+                <span className="mut sm mono-num">
+                  {e.s} × {targetText} · {e.rest}s rest
                 </span>
               </li>
             );
           })}
         </ul>
 
-        <div style={{ marginTop: "20px", display: "flex", gap: "10px", justifyContent: "flex-end" }}>
-          <button className="btn gh" onClick={onClose}>
+        {!user && (
+          <p className="mut sm" style={{ marginTop: "12px", fontSize: "12px" }}>
+            Guest mode saves completed sessions locally on this device. Sign in anytime for cloud sync.
+          </p>
+        )}
+
+        <div style={{ marginTop: "18px", display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button type="button" className="btn gh" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn" onClick={handleStart}>
-            {user ? "▶ START GUIDED SESSION" : "🔐 Sign In to Start Session"}
+          <button type="button" className="btn" onClick={handleStart}>
+            Start Guided Session
           </button>
         </div>
       </div>

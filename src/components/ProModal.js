@@ -1,18 +1,39 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { SKILLS, EXDB, PROGRAMS } from "@/data/db";
 import AuthModal from "./AuthModal";
 
 export default function ProModal({ isOpen, onClose, featureName }) {
-  const { user, isPro, setProPlan, trialClaimed, claimFreeTrial } = useAuth();
-  const [selectedTier, setSelectedTier] = useState("annual"); // 'annual' | 'monthly'
+  const { user, isPro, trialClaimed, claimFreeTrial } = useAuth();
+  const [selectedTier, setSelectedTier] = useState("annual");
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [success, setSuccess] = useState(false);
   const [isClaimingTrial, setIsClaimingTrial] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [prevOpen, setPrevOpen] = useState(isOpen);
+
+  if (isOpen !== prevOpen) {
+    setPrevOpen(isOpen);
+    if (isOpen) {
+      setNotice("");
+      setSuccess(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   const handleClaimTrial = async () => {
+    setNotice("");
     if (!user) {
       setAuthModalOpen(true);
       return;
@@ -26,23 +47,22 @@ export default function ProModal({ isOpen, onClose, featureName }) {
         onClose();
       }, 1800);
     } catch (err) {
-      alert(err.message || "Could not activate free trial");
+      setNotice(err.message || "Could not activate the 7-day free trial.");
     } finally {
       setIsClaimingTrial(false);
     }
   };
 
-  const handleUpgrade = async () => {
+  const handleCheckoutPreview = () => {
     if (!user) {
       setAuthModalOpen(true);
       return;
     }
-    await setProPlan(true);
-    setSuccess(true);
-    setTimeout(() => {
-      setSuccess(false);
-      onClose();
-    }, 1800);
+    setNotice(
+      !trialClaimed
+        ? "Online billing (Stripe Checkout) is being connected. Activate your free 7-day PRO pass above to unlock everything immediately."
+        : "Online billing (Stripe Checkout) is being connected. Your trial or invite pass controls PRO access until checkout goes live."
+    );
   };
 
   return (
@@ -51,203 +71,192 @@ export default function ProModal({ isOpen, onClose, featureName }) {
         className="ov show"
         style={{ zIndex: 220 }}
         onClick={(e) => e.target === e.currentTarget && onClose()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="FORGE PRO membership options"
       >
         <div
           className="sheet"
           style={{
             maxWidth: "480px",
             textAlign: "center",
-            background: "linear-gradient(180deg, #1b1612 0%, #11151a 100%)",
-            border: "2px solid var(--acc)",
-            boxShadow: "0 24px 72px rgba(255, 107, 44, 0.35)",
-            position: "relative"
+            borderColor: "rgba(255, 107, 44, 0.55)"
           }}
         >
           <button
+            type="button"
             className="xbtn"
             onClick={onClose}
-            style={{ position: "absolute", top: "18px", right: "18px" }}
+            aria-label="Close PRO dialog"
+            style={{ position: "absolute", top: "16px", right: "16px" }}
           >
             ✕
           </button>
 
           {success ? (
-            <div style={{ padding: "30px 10px" }}>
-              <div style={{ fontSize: "56px" }}>🎉</div>
-              <h3 style={{ fontSize: "24px", color: "var(--ok)", margin: "12px 0 6px" }}>
-                Welcome to FORGE PRO!
+            <div style={{ padding: "28px 10px" }}>
+              <h3 style={{ fontSize: "24px", color: "var(--ok)", margin: "0 0 8px" }}>
+                7-Day FORGE PRO Activated
               </h3>
               <p className="mut sm">
-                All 7 skill ladders, master progressions, and multi-week programs are now fully unlocked!
+                All {SKILLS.length} skill ladders, {EXDB.length} exercise breakdowns, and all {PROGRAMS.length} structured programs are unlocked.
               </p>
             </div>
           ) : (
             <>
-              <div style={{ fontSize: "40px", marginBottom: "4px" }}>👑</div>
-
-              <span className="cali-acc" style={{ fontSize: "11px", letterSpacing: "0.22em" }}>
-                FORGE PRO UNLOCK
-              </span>
-
-              <h3 style={{ fontSize: "22px", margin: "6px 0 4px", fontWeight: "900" }}>
+              <span className="cali-acc">FORGE PRO</span>
+              <h3 style={{ fontSize: "23px", margin: "6px 0 6px", fontWeight: 900 }}>
                 Unlock {featureName || "Elite Calisthenics"}
               </h3>
-
-              <p className="mut sm" style={{ marginBottom: "16px", fontSize: "12.5px" }}>
-                Master bodyweight physics, unlock all 7 skill trees, and follow elite programs.
+              <p className="mut sm" style={{ marginBottom: "16px" }}>
+                Full progression trees, advanced programs, and cross-device cloud sync.
               </p>
 
-              {/* Benefits Checklist */}
+              {/* Benefits */}
               <div
                 style={{
                   textAlign: "left",
-                  background: "rgba(11, 13, 16, 0.75)",
+                  background: "var(--p2)",
                   padding: "14px 16px",
                   borderRadius: "12px",
                   border: "1px solid var(--ln)",
                   marginBottom: "16px",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "8px"
+                  gap: "8px",
+                  fontSize: "13px"
                 }}
               >
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--ok)", fontWeight: "bold" }}>✔</span>
-                  <span>All 7 Skill Trees (Planche, Muscle-Up, Handstand, Front Lever)</span>
+                <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                  <span style={{ color: "var(--ok)", fontWeight: 700 }} aria-hidden="true">✓</span>
+                  <span>All {SKILLS.length} Calisthenics Skill Trees (Planche, Muscle-Up, Handstand, Front Lever, Nordic)</span>
                 </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--ok)", fontWeight: "bold" }}>✔</span>
-                  <span>All Multi-Week Programs (Strength Builder & Hybrid Iron)</span>
+                <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                  <span style={{ color: "var(--ok)", fontWeight: 700 }} aria-hidden="true">✓</span>
+                  <span>All {PROGRAMS.length} Multi-Week Programs (Foundation 30, Strength Builder, Hybrid Athlete)</span>
                 </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--ok)", fontWeight: "bold" }}>✔</span>
-                  <span>Slow-Mo Video Analysis & Cloud Firestore Sync</span>
+                <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                  <span style={{ color: "var(--ok)", fontWeight: 700 }} aria-hidden="true">✓</span>
+                  <span>{EXDB.length} Slow-Mo HD Video Breakdowns & Cloud Firestore Sync</span>
                 </div>
-                <div style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "13px" }}>
-                  <span style={{ color: "var(--ok)", fontWeight: "bold" }}>✔</span>
-                  <span>Personal Record Max Testing Analytics</span>
+                <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                  <span style={{ color: "var(--ok)", fontWeight: 700 }} aria-hidden="true">✓</span>
+                  <span>Personal Record Benchmarking & Custom Routine Sync</span>
                 </div>
               </div>
 
-              {/* 7-Day Free Trial Offer for Free Athletes */}
+              {/* 7-Day Free Trial */}
               {!isPro && !trialClaimed && (
                 <div
                   style={{
-                    marginBottom: "18px",
+                    marginBottom: "16px",
                     padding: "14px",
-                    background: "linear-gradient(135deg, rgba(255, 107, 44, 0.16) 0%, rgba(22, 26, 32, 0.95) 100%)",
-                    border: "1.5px solid var(--acc)",
+                    background: "rgba(255, 107, 44, 0.1)",
+                    border: "1px solid rgba(255, 107, 44, 0.45)",
                     borderRadius: "14px",
                     textAlign: "left"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                    <b style={{ color: "var(--acc)", fontSize: "13.5px", display: "flex", alignItems: "center", gap: "6px" }}>
-                      <span>⚡</span>
-                      <span>7-Day Free Trial Available</span>
-                    </b>
-                    <span
-                      style={{
-                        background: "var(--acc)",
-                        color: "#000",
-                        fontSize: "9px",
-                        fontWeight: "900",
-                        padding: "2px 8px",
-                        borderRadius: "99px",
-                        letterSpacing: "0.06em"
-                      }}
-                    >
-                      NO CC REQUIRED
-                    </span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                    <b style={{ color: "var(--acc2)", fontSize: "14px" }}>7-Day Free Trial</b>
+                    <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--tx)" }}>No card required</span>
                   </div>
-                  <p className="mut sm" style={{ margin: "0 0 12px", fontSize: "12px", lineHeight: "1.4" }}>
-                    Experience every mastery tree, exercise video breakdown, and guided routine free for 7 full days with 0 commitment.
+                  <p className="mut" style={{ margin: "0 0 12px", fontSize: "12.5px" }}>
+                    Try every skill ladder and advanced program free for 7 full days.
                   </p>
                   <button
+                    type="button"
                     className="btn"
-                    style={{
-                      width: "100%",
-                      justifyContent: "center",
-                      background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                      color: "#000",
-                      fontWeight: "900",
-                      fontSize: "13px",
-                      padding: "11px",
-                      boxShadow: "0 4px 18px rgba(255, 107, 44, 0.3)"
-                    }}
+                    style={{ width: "100%" }}
                     disabled={isClaimingTrial}
                     onClick={handleClaimTrial}
                   >
-                    {isClaimingTrial ? "Activating 7-Day Pass..." : "⚡ Start 7-Day Free Trial Now"}
+                    {isClaimingTrial
+                      ? "Activating Pass..."
+                      : user
+                      ? "Start 7-Day Free Trial"
+                      : "Sign Up for 7-Day Free Trial"}
                   </button>
                 </div>
               )}
 
-              {/* Interactive Pricing Options */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "18px" }}>
-                <div
-                  className="card"
-                  onClick={() => setSelectedTier("annual")}
+              {/* Plan Tier Selector */}
+              <div className="grid g2" style={{ gap: "10px", marginBottom: "14px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTier("annual");
+                    setNotice("");
+                  }}
                   style={{
-                    padding: "12px",
-                    cursor: "pointer",
-                    borderColor: selectedTier === "annual" ? "var(--acc)" : "var(--ln)",
-                    background: selectedTier === "annual" ? "rgba(255, 107, 44, 0.12)" : "var(--p)",
-                    transition: "0.15s ease"
+                    padding: "14px 12px",
+                    borderRadius: "12px",
+                    textAlign: "left",
+                    border: `1.5px solid ${selectedTier === "annual" ? "var(--acc)" : "var(--ln)"}`,
+                    background: selectedTier === "annual" ? "rgba(255, 107, 44, 0.1)" : "var(--p2)"
                   }}
                 >
-                  <span
-                    className="pill"
-                    style={{
-                      borderColor: "var(--acc)",
-                      color: "var(--acc)",
-                      fontSize: "9.5px",
-                      padding: "2px 6px"
-                    }}
-                  >
-                    BEST VALUE · SAVE 38%
+                  <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--acc2)", display: "block" }}>
+                    Annual · Save 38%
                   </span>
-                  <b style={{ display: "block", fontSize: "20px", marginTop: "4px" }}>$59.99</b>
-                  <span className="mut sm" style={{ fontSize: "11px" }}>/ year ($4.99/mo)</span>
-                </div>
+                  <b className="mono-num" style={{ display: "block", fontSize: "21px", marginTop: "4px" }}>$59.99</b>
+                  <span className="mut" style={{ fontSize: "11.5px" }}>/ year ($4.99/mo)</span>
+                </button>
 
-                <div
-                  className="card"
-                  onClick={() => setSelectedTier("monthly")}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTier("monthly");
+                    setNotice("");
+                  }}
                   style={{
-                    padding: "12px",
-                    cursor: "pointer",
-                    borderColor: selectedTier === "monthly" ? "var(--acc)" : "var(--ln)",
-                    background: selectedTier === "monthly" ? "rgba(255, 107, 44, 0.12)" : "var(--p)",
-                    transition: "0.15s ease"
+                    padding: "14px 12px",
+                    borderRadius: "12px",
+                    textAlign: "left",
+                    border: `1.5px solid ${selectedTier === "monthly" ? "var(--acc)" : "var(--ln)"}`,
+                    background: selectedTier === "monthly" ? "rgba(255, 107, 44, 0.1)" : "var(--p2)"
                   }}
                 >
-                  <span className="pill" style={{ fontSize: "9.5px", padding: "2px 6px" }}>
-                    MONTHLY
+                  <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--mut)", display: "block" }}>
+                    Monthly
                   </span>
-                  <b style={{ display: "block", fontSize: "20px", marginTop: "4px" }}>$7.99</b>
-                  <span className="mut sm" style={{ fontSize: "11px" }}>/ month</span>
-                </div>
+                  <b className="mono-num" style={{ display: "block", fontSize: "21px", marginTop: "4px" }}>$7.99</b>
+                  <span className="mut" style={{ fontSize: "11.5px" }}>/ month</span>
+                </button>
               </div>
 
+              {notice && (
+                <div
+                  role="status"
+                  style={{
+                    textAlign: "left",
+                    background: "rgba(251, 191, 36, 0.1)",
+                    border: "1px solid rgba(251, 191, 36, 0.35)",
+                    color: "#fde68a",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                    fontSize: "12.5px",
+                    marginBottom: "12px",
+                    lineHeight: 1.45
+                  }}
+                >
+                  {notice}
+                </div>
+              )}
+
               <button
-                className="btn"
-                style={{
-                  width: "100%",
-                  justifyContent: "center",
-                  padding: "13px",
-                  fontSize: "15px",
-                  boxShadow: "0 6px 24px rgba(255, 107, 44, 0.4)"
-                }}
-                onClick={handleUpgrade}
+                type="button"
+                className="btn gh"
+                style={{ width: "100%" }}
+                onClick={handleCheckoutPreview}
               >
                 {user
-                  ? `🚀 Unlock PRO Now (${selectedTier === "annual" ? "$59.99/yr" : "$7.99/mo"})`
-                  : "🔐 Sign In to Unlock PRO"}
+                  ? `Checkout Coming Soon (${selectedTier === "annual" ? "$59.99/yr" : "$7.99/mo"})`
+                  : "Sign In to Manage Membership"}
               </button>
 
-              <span className="mut sm" style={{ display: "block", marginTop: "10px", fontSize: "11px" }}>
-                Cancel anytime · 7-day money back guarantee
+              <span className="mut" style={{ display: "block", marginTop: "10px", fontSize: "11.5px" }}>
+                Cancel anytime · Secure billing via Stripe launching soon
               </span>
             </>
           )}
@@ -257,7 +266,8 @@ export default function ProModal({ isOpen, onClose, featureName }) {
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        subtitle="Sign in or create an account to activate your FORGE PRO membership."
+        defaultMode="signup"
+        subtitle="Create a free account to activate your 7-day FORGE PRO trial."
       />
     </>
   );

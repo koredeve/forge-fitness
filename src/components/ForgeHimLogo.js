@@ -78,7 +78,7 @@ export default function ForgeHimLogo({ size = "default", showText = true, classN
       {showText && (
         <span
           style={{
-            fontFamily: "Archivo, Inter, sans-serif",
+            fontFamily: "var(--font-display), sans-serif",
             fontWeight: "900",
             fontSize: isCompact ? "18px" : "21px",
             letterSpacing: "-0.03em",

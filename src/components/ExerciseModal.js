@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { CATS, EXDB } from "@/data/db";
 import MotionCoach from "./MotionCoach";
 import ExerciseVideoPlayer from "./ExerciseVideoPlayer";
@@ -13,33 +13,42 @@ const TOON_IMAGES = {
   planche: "/illustrations/planche.jpg",
   hstand: "/illustrations/hstand.jpg",
   hspu: "/illustrations/hstand.jpg",
-  pike: "/illustrations/hstand.jpg"
+  pike: "/illustrations/hstand.jpg",
+  flev: "/illustrations/flev.jpg",
+  frontlev: "/illustrations/flev.jpg",
+  lsit: "/illustrations/lsit.jpg",
+  pistol: "/illustrations/pistol.jpg"
 };
 
 export default function ExerciseModal({ exercise, onClose, onSelectExercise }) {
-  const [viewMode, setViewMode] = useState(exercise?.id === "nordic" ? "motion" : "video"); // "video", "motion", "toon"
+  const [viewMode, setViewMode] = useState("video");
+  const openTimeRef = useRef(0);
 
-  React.useEffect(() => {
-    if (exercise?.id === "nordic") {
-      setViewMode("motion");
-    } else {
+  const exId = exercise?.id || null;
+  const [prevExId, setPrevExId] = useState(exId);
+  if (exId !== prevExId) {
+    setPrevExId(exId);
+    if (exId) {
       setViewMode("video");
     }
-  }, [exercise?.id]);
+  }
 
-  const openTimeRef = React.useRef(0);
+  useEffect(() => {
+    if (!exercise) return;
+    openTimeRef.current = Date.now();
 
-  React.useEffect(() => {
-    if (exercise) {
-      openTimeRef.current = Date.now();
-    }
-  }, [exercise?.id]);
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [exercise, onClose]);
 
   if (!exercise) return null;
 
   const regObj = EXDB.find((e) => e.n.toLowerCase() === exercise.reg?.toLowerCase());
   const progObj = EXDB.find((e) => e.n.toLowerCase() === exercise.prog?.toLowerCase());
-  const toonImg = TOON_IMAGES[exercise.id] || (exercise.cat === "calis" ? "/illustrations/pullup.jpg" : null);
+  const toonImg = TOON_IMAGES[exercise.id] || null;
 
   const handleBackdropClick = (e) => {
     if (Date.now() - openTimeRef.current < 300) return;
@@ -49,123 +58,153 @@ export default function ExerciseModal({ exercise, onClose, onSelectExercise }) {
   };
 
   return (
-    <div className="ov show" onClick={handleBackdropClick}>
-      <div className="sheet" style={{ maxWidth: "700px" }}>
-        <button className="xbtn" onClick={onClose}>✕</button>
+    <div
+      className="ov show"
+      onClick={handleBackdropClick}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${exercise.n} movement analysis`}
+    >
+      <div className="sheet" style={{ maxWidth: "720px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
+          <div>
+            <div className="meta-row" style={{ marginBottom: "6px" }}>
+              <span style={{ color: CATS[exercise.cat]?.c || "var(--acc)" }}>
+                {CATS[exercise.cat]?.n || exercise.cat}
+              </span>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              <span className={`lv${exercise.lv}`}>Level {exercise.lv}</span>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              <span>Equipment: {exercise.eq}</span>
+            </div>
+            <h3 style={{ margin: 0, fontSize: "24px" }}>{exercise.n}</h3>
+            <div className="mut sm" style={{ marginTop: "4px" }}>{exercise.ms}</div>
+          </div>
 
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-          <span className="pill">
-            <span className="d" style={{ background: CATS[exercise.cat]?.c }}></span>
-            {CATS[exercise.cat]?.n}
-          </span>
-          <span className={`pill lv${exercise.lv}`}>{"●".repeat(exercise.lv)} L{exercise.lv}</span>
-          <span className="pill">🧰 {exercise.eq}</span>
+          <button type="button" className="xbtn" onClick={onClose} aria-label="Close exercise details">
+            ✕
+          </button>
         </div>
 
-        <h3 style={{ marginTop: "12px", fontSize: "24px" }}>{exercise.n}</h3>
-        <div className="mut sm" style={{ marginBottom: "12px" }}>{exercise.ms}</div>
-        <p>{exercise.d}</p>
+        <p style={{ marginTop: "12px", color: "var(--tx)", fontSize: "14.5px" }}>{exercise.d}</p>
 
-        {/* Multi-Format Visual Mode Switcher */}
-        <div style={{ display: "flex", gap: "8px", marginTop: "14px", flexWrap: "wrap" }}>
+        {/* Visual Mode Switcher */}
+        <div style={{ display: "flex", gap: "8px", marginTop: "16px", flexWrap: "wrap" }}>
           <button
+            type="button"
             className={`btn sm ${viewMode === "video" ? "" : "gh"}`}
             onClick={() => setViewMode("video")}
           >
-            🎬 Real HD Video & Slow-Mo
+            HD Video & Slow-Mo
           </button>
           <button
+            type="button"
             className={`btn sm ${viewMode === "motion" ? "" : "gh"}`}
             onClick={() => setViewMode("motion")}
           >
-            ⚡ Biomechanical Simulator
+            Biomechanical Guide
           </button>
           {toonImg && (
             <button
+              type="button"
               className={`btn sm ${viewMode === "toon" ? "" : "gh"}`}
               onClick={() => setViewMode("toon")}
             >
-              🎨 Heroic Comic Artwork
+              Form Artwork
             </button>
           )}
         </div>
 
-        {/* 1. Real HD Video Loop Player with Slow-Mo & Overlays */}
         {viewMode === "video" && (
-          <ExerciseVideoPlayer
-            exerciseId={exercise.id}
-            exerciseName={exercise.n}
-            category={exercise.cat}
-          />
+          <ExerciseVideoPlayer exerciseId={exercise.id} exerciseName={exercise.n} />
         )}
 
-        {/* 2. Live Kinetic Biomechanics Simulator */}
         {viewMode === "motion" && (
           <MotionCoach exerciseId={exercise.id} exerciseName={exercise.n} />
         )}
 
-        {/* 3. Visual Comic / Toon Artwork */}
         {viewMode === "toon" && toonImg && (
-          <div style={{ marginTop: "14px", background: "var(--p)", border: "1px solid var(--ln)", borderRadius: "14px", padding: "14px", textAlign: "center" }}>
+          <div style={{ marginTop: "14px", background: "var(--p2)", border: "1px solid var(--ln)", borderRadius: "14px", padding: "14px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-              <b style={{ fontSize: "14px", color: "var(--acc)" }}>🎨 Heroic Form Illustration</b>
-              <span className="pill">High-Res Anime Guide</span>
+              <b style={{ fontSize: "14px", color: "var(--tx)" }}>Form Illustration</b>
+              <span className="mut" style={{ fontSize: "12px" }}>Reference stance</span>
             </div>
             <div style={{ position: "relative", width: "100%", maxHeight: "360px", overflow: "hidden", borderRadius: "10px" }}>
               <img
                 src={toonImg}
-                alt={exercise.n}
+                alt={`${exercise.n} form illustration`}
+                referrerPolicy="no-referrer"
                 style={{ width: "100%", height: "auto", maxHeight: "360px", objectFit: "cover", display: "block" }}
               />
             </div>
           </div>
         )}
 
-        <div className="sect" style={{ margin: "18px 0 4px" }}>
-          <b style={{ fontSize: "13px" }}>✔ Execution Cues</b>
-        </div>
-        <ul className="rl">
-          {exercise.cu?.map((c, i) => (
-            <li key={i} className="blk">✔ {c}</li>
-          ))}
-        </ul>
+        <div className="grid g2" style={{ marginTop: "18px", gap: "14px" }}>
+          <div style={{ background: "var(--p2)", border: "1px solid var(--ln)", borderRadius: "14px", padding: "14px" }}>
+            <b style={{ fontSize: "13px", color: "var(--ok)", display: "block", marginBottom: "8px" }}>
+              Execution Cues
+            </b>
+            <ul className="rl" style={{ margin: 0 }}>
+              {exercise.cu?.map((c, i) => (
+                <li key={i} style={{ padding: "6px 0", justifyContent: "flex-start" }}>
+                  <span style={{ color: "var(--ok)", fontWeight: 700 }} aria-hidden="true">✓</span>
+                  <span>{c}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-        <div className="sect" style={{ margin: "12px 0 4px" }}>
-          <b style={{ fontSize: "13px" }}>✖ Common Mistakes</b>
+          <div style={{ background: "var(--p2)", border: "1px solid var(--ln)", borderRadius: "14px", padding: "14px" }}>
+            <b style={{ fontSize: "13px", color: "var(--danger)", display: "block", marginBottom: "8px" }}>
+              Common Mistakes
+            </b>
+            <ul className="rl" style={{ margin: 0 }}>
+              {exercise.bd?.map((c, i) => (
+                <li key={i} style={{ padding: "6px 0", justifyContent: "flex-start" }}>
+                  <span style={{ color: "var(--danger)", fontWeight: 700 }} aria-hidden="true">×</span>
+                  <span>{c}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <ul className="rl">
-          {exercise.bd?.map((c, i) => (
-            <li key={i} className="blk">
-              <span style={{ color: "#ff8f8f" }}>✖</span> {c}
+
+        <div style={{ marginTop: "16px", background: "var(--p2)", border: "1px solid var(--ln)", borderRadius: "14px", padding: "14px" }}>
+          <b style={{ fontSize: "13px", color: "var(--tx)", display: "block", marginBottom: "6px" }}>
+            Progression Ladder
+          </b>
+          <ul className="rl" style={{ margin: 0 }}>
+            <li>
+              <span className="mut">Regression (Easier)</span>
+              {regObj && onSelectExercise ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectExercise(regObj)}
+                  style={{ color: "var(--acc2)", fontWeight: 600 }}
+                >
+                  {exercise.reg} →
+                </button>
+              ) : (
+                <span>{exercise.reg}</span>
+              )}
             </li>
-          ))}
-        </ul>
-
-        <div className="sect" style={{ margin: "12px 0 4px" }}>
-          <b style={{ fontSize: "13px" }}>🪜 The Progression Ladder</b>
+            <li>
+              <span className="mut">Next Progression (Harder)</span>
+              {progObj && onSelectExercise ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectExercise(progObj)}
+                  style={{ color: "var(--acc)", fontWeight: 700 }}
+                >
+                  {exercise.prog} →
+                </button>
+              ) : (
+                <span>{exercise.prog}</span>
+              )}
+            </li>
+          </ul>
         </div>
-        <ul className="rl">
-          <li>
-            <span>Regression (Easier)</span>
-            <span
-              className="mut"
-              style={{ cursor: regObj && onSelectExercise ? "pointer" : "default", color: regObj ? "var(--acc2)" : "inherit" }}
-              onClick={() => regObj && onSelectExercise && onSelectExercise(regObj)}
-            >
-              {exercise.reg} {regObj ? "→" : ""}
-            </span>
-          </li>
-          <li>
-            <span>Next Progression (Harder)</span>
-            <span
-              className="mut"
-              style={{ cursor: progObj && onSelectExercise ? "pointer" : "default", color: progObj ? "var(--acc)" : "inherit", fontWeight: progObj ? "600" : "normal" }}
-              onClick={() => progObj && onSelectExercise && onSelectExercise(progObj)}
-            >
-              {exercise.prog} {progObj ? "→" : ""}
-            </span>
-          </li>
-        </ul>
       </div>
     </div>
   );

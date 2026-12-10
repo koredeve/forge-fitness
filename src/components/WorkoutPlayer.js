@@ -1,18 +1,17 @@
 "use client";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useFitness } from "@/context/FitnessContext";
 import { EXDB, SKILLS, EXERCISE_SKILL_MAP } from "@/data/db";
+import { buildWorkoutSteps } from "@/lib/fitnessLogic";
 import { haptics } from "@/lib/haptics";
 import FlexCardModal from "@/components/FlexCardModal";
 import {
   playHarmonicChime,
-  playHalfwayChime,
   playRestChime,
   playVictoryChime,
   playCountdownPip
 } from "@/lib/chimes";
 
-// Video and image media definitions
 const EXERCISE_MEDIA = {
   pushup: { img: "/illustrations/pullup.jpg", video: "/videos/pushup.mp4" },
   diamond: { img: "/illustrations/pullup.jpg", video: "/videos/diamond.mp4" },
@@ -21,7 +20,7 @@ const EXERCISE_MEDIA = {
   chinup: { img: "/illustrations/pullup.jpg", video: "/videos/chinup.mp4" },
   negpull: { img: "/illustrations/pullup.jpg", video: "/videos/pullup.mp4" },
   exppull: { img: "/illustrations/pullup.jpg", video: "/videos/pullup.mp4" },
-  scap: { img: "/illustrations/pullup.jpg", video: "/videos/pullup.mp4" },
+  scap: { img: "/illustrations/pullup.jpg", video: "/videos/scap.mp4" },
   row: { img: "/illustrations/pullup.jpg", video: "/videos/row.mp4" },
   muscleup: { img: "/illustrations/muscleup.jpg", video: "/videos/muscleup.mp4" },
   hstand: { img: "/illustrations/hstand.jpg", video: "/videos/hstand.mp4" },
@@ -58,7 +57,17 @@ const EXERCISE_MEDIA = {
 };
 
 export default function WorkoutPlayer() {
-  const { activeSession, setActiveSession, playBeep, addLog, skills, advanceSkill, getStreak, getSkillsPct } = useFitness();
+  const {
+    activeSession,
+    setActiveSession,
+    sound,
+    setSound,
+    addLog,
+    skills,
+    advanceSkill,
+    getStreak,
+    getSkillsPct
+  } = useFitness();
 
   const [stepIdx, setStepIdx] = useState(0);
   const [timer, setTimer] = useState(0);
@@ -66,118 +75,105 @@ export default function WorkoutPlayer() {
   const [isDone, setIsDone] = useState(false);
   const [showFlexCard, setShowFlexCard] = useState(false);
   const [showQuitConfirm, setShowQuitConfirm] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [viewMode, setViewMode] = useState("video"); // 'video' | 'artwork'
+  const [viewMode, setViewMode] = useState("video");
   const [earnedXp, setEarnedXp] = useState(0);
   const [showXpBadge, setShowXpBadge] = useState(false);
-  const [startTime, setStartTime] = useState(Date.now());
-  const intervalRef = useRef(null);
+  const [completedMins, setCompletedMins] = useState(1);
+  const startTimeRef = useRef(0);
   const videoRef = useRef(null);
+  const soundRef = useRef(sound);
 
-  // Identify calisthenics skill trees trained in this session
-  const trainedSkills = React.useMemo(() => {
+  useEffect(() => {
+    soundRef.current = sound;
+  }, [sound]);
+
+  const trainedSkills = useMemo(() => {
     if (!activeSession?.ex) return [];
     const skillIds = Array.from(
-      new Set(
-        activeSession.ex
-          .map((e) => EXERCISE_SKILL_MAP[e.x])
-          .filter(Boolean)
-      )
+      new Set(activeSession.ex.map((e) => EXERCISE_SKILL_MAP[e.x]).filter(Boolean))
     );
     return skillIds.map((id) => SKILLS.find((s) => s.id === id)).filter(Boolean);
   }, [activeSession]);
 
-  // Clear, natural, audible voice coach (concise, never overlapping or rushing)
-  const speakVoice = (text) => {
-    if (!soundEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const speakVoice = useCallback((text) => {
+    if (!soundRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 0.95; // Slower, clear, and perfectly audible
+      utter.rate = 0.96;
       utter.pitch = 1.0;
       utter.volume = 0.9;
       window.speechSynthesis.speak(utter);
-    } catch (e) {
+    } catch {
       // Speech fallback
     }
-  };
+  }, []);
 
-  // Build steps from active session workout
-  const steps = React.useMemo(() => {
-    if (!activeSession) return [];
-    const firstExObj = EXDB.find((item) => item.id === activeSession.ex[0]?.x) || { n: activeSession.ex[0]?.x || "Exercise" };
-    const q = [
-      {
-        p: "prep",
-        t: 5,
-        x: firstExObj.n,
-        exId: activeSession.ex[0]?.x,
-        target: activeSession.ex[0]?.sec ? `${activeSession.ex[0].sec} Seconds` : `${activeSession.ex[0]?.r || 10} Reps`
-      }
-    ];
+  const steps = useMemo(() => buildWorkoutSteps(activeSession, EXDB), [activeSession]);
 
-    activeSession.ex.forEach((e, i) => {
-      const exObj = EXDB.find((item) => item.id === e.x) || { n: e.x, id: e.x };
-      for (let s = 1; s <= e.s; s++) {
-        const last = i === activeSession.ex.length - 1 && s === e.s;
-        q.push({
-          p: "WORK",
-          t: e.sec != null && typeof e.sec === "number" ? e.sec : 0,
-          x: exObj.n,
-          exId: e.x,
-          rep: e.sec != null && typeof e.sec === "number" ? null : e.r,
-          set: s,
-          sets: e.s,
-          ci: i,
-          cues: exObj.cu || ["Maintain strict tempo", "Brace core tight", "Full range of motion"]
-        });
-        if (!last) {
-          const nextEx = EXDB.find((item) => item.id === activeSession.ex[i + (s === e.s ? 1 : 0)]?.x) || { n: "Next Exercise", id: "" };
-          q.push({
-            p: "REST",
-            t: e.rest || 45,
-            x: s === e.s ? nextEx.n : exObj.n,
-            exId: s === e.s ? nextEx.id : e.x,
-            nextName: nextEx.n,
-            set: s === e.s ? 1 : s + 1,
-            sets: s === e.s ? activeSession.ex[i + 1]?.s || 3 : e.s,
-            ci: i,
-            rest: true
-          });
-        }
-      }
-    });
-    q.push({ p: "DONE" });
-    return q;
-  }, [activeSession]);
-
-  useEffect(() => {
-    if (activeSession) {
+  const [prevSession, setPrevSession] = useState(activeSession);
+  if (activeSession !== prevSession) {
+    setPrevSession(activeSession);
+    if (activeSession && steps.length > 0) {
       setStepIdx(0);
       setIsDone(false);
       setIsRunning(true);
       setShowQuitConfirm(false);
       setEarnedXp(0);
-      setStartTime(Date.now());
-      if (steps[0]) {
-        setTimer(steps[0].t || 0);
-        playHarmonicChime(soundEnabled);
-        speakVoice(`Get ready: ${steps[0].x}`);
-      }
+      setCompletedMins(1);
+      setTimer(steps[0].t || 0);
     }
-  }, [activeSession, steps]);
+  }
+
+  useEffect(() => {
+    if (activeSession && steps.length > 0) {
+      startTimeRef.current = Date.now();
+      playHarmonicChime(soundRef.current);
+      speakVoice(`Get ready: ${steps[0].x}`);
+    }
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [activeSession, steps, speakVoice]);
 
   const currentStep = steps[stepIdx];
   const activeExId = currentStep?.exId || "pushup";
   const media = EXERCISE_MEDIA[activeExId] || EXERCISE_MEDIA.default;
 
-  const triggerXpAnimation = () => {
+  const triggerXpAnimation = useCallback(() => {
     setEarnedXp((prev) => prev + 25);
     setShowXpBadge(true);
-    setTimeout(() => setShowXpBadge(false), 1500);
-  };
+    setTimeout(() => setShowXpBadge(false), 1400);
+  }, []);
 
-  const advanceStep = () => {
+  const finishWorkout = useCallback(() => {
+    setIsDone(true);
+    haptics.success();
+    const mins = startTimeRef.current
+      ? Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000))
+      : 1;
+    setCompletedMins(mins);
+    if (activeSession) {
+      addLog({
+        d: new Date().toISOString().slice(0, 10),
+        n: activeSession.n,
+        cat: activeSession.cat,
+        min: mins,
+        xp: earnedXp + 50,
+        exercises: activeSession.ex.map((e) => e.x)
+      });
+    }
+    playVictoryChime(soundRef.current);
+    speakVoice("Workout complete. Great work.");
+  }, [activeSession, addLog, earnedXp, speakVoice]);
+
+  const advanceStep = useCallback(() => {
     const nextIdx = stepIdx + 1;
 
     if (currentStep?.p === "WORK") {
@@ -193,61 +189,49 @@ export default function WorkoutPlayer() {
 
       if (st.p === "WORK") {
         haptics.medium();
-        playHarmonicChime(soundEnabled);
+        playHarmonicChime(soundRef.current);
         if (st.rep) {
           speakVoice(`Set ${st.set}: ${st.rep} reps`);
         } else {
-          speakVoice(`Set ${st.set}: ${st.t} seconds`);
+          speakVoice(`Set ${st.set}: ${st.t} seconds${st.perSide ? " per side" : ""}`);
         }
       } else if (st.p === "REST") {
         haptics.light();
-        playRestChime(soundEnabled);
+        playRestChime(soundRef.current);
         speakVoice(`Rest: ${st.t} seconds`);
       }
     }
-  };
+  }, [currentStep, finishWorkout, speakVoice, stepIdx, steps, triggerXpAnimation]);
 
-  const finishWorkout = () => {
-    setIsDone(true);
-    haptics.success();
-    clearInterval(intervalRef.current);
-    const mins = Math.max(1, Math.round((Date.now() - startTime) / 60000));
-    addLog({
-      d: new Date().toISOString().slice(0, 10),
-      n: activeSession.n,
-      cat: activeSession.cat,
-      min: mins,
-      exercises: activeSession.ex.map((e) => e.x)
-    });
-    playVictoryChime(soundEnabled);
-    speakVoice(`Workout complete! Incredible work.`);
-  };
-
+  const advanceStepRef = useRef(advanceStep);
   useEffect(() => {
-    if (!activeSession || !isRunning || isDone || showQuitConfirm) {
-      clearInterval(intervalRef.current);
-      return;
-    }
+    advanceStepRef.current = advanceStep;
+  }, [advanceStep]);
 
-    intervalRef.current = setInterval(() => {
+  // Clean countdown timer without calling state transitions inside another state updater
+  useEffect(() => {
+    if (!activeSession || !isRunning || isDone || showQuitConfirm) return;
+    if (!currentStep || currentStep.t <= 0) return;
+
+    const id = setInterval(() => {
       setTimer((prev) => {
-        if (prev > 0) {
-          if (prev <= 3 && prev >= 1) {
-            playCountdownPip(soundEnabled, prev === 1);
-            haptics.countdown();
-          }
-          if (prev === 1) {
-            advanceStep();
-            return 0;
-          }
-          return prev - 1;
+        if (prev <= 1) {
+          clearInterval(id);
+          playCountdownPip(soundRef.current, true);
+          haptics.countdown();
+          setTimeout(() => advanceStepRef.current(), 0);
+          return 0;
         }
-        return prev;
+        if (prev <= 4) {
+          playCountdownPip(soundRef.current, false);
+          haptics.countdown();
+        }
+        return prev - 1;
       });
     }, 1000);
 
-    return () => clearInterval(intervalRef.current);
-  }, [activeSession, isRunning, stepIdx, isDone, showQuitConfirm]);
+    return () => clearInterval(id);
+  }, [activeSession, isRunning, isDone, showQuitConfirm, stepIdx, currentStep]);
 
   if (!activeSession) return null;
 
@@ -255,159 +239,130 @@ export default function WorkoutPlayer() {
   const isPrep = currentStep?.p === "prep";
   const isRest = currentStep?.p === "REST";
   const isWork = currentStep?.p === "WORK";
-  const targetReps = currentStep?.rep || 15;
+  const targetReps = currentStep?.rep || "10";
 
   return (
-    <div id="sov" className="show">
+    <div id="sov" className="show" role="dialog" aria-modal="true" aria-label={`Guided workout: ${activeSession.n}`}>
       {/* Top Header Bar */}
-      <div
-        className="shd"
-        style={{
-          background: "rgba(11, 13, 16, 0.96)",
-          backdropFilter: "blur(14px)",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "10px 14px",
-          gap: "8px"
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
-          <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "9.5px", fontWeight: "900", padding: "3px 6px", whiteSpace: "nowrap", flexShrink: 0 }}>
-            🔥 LIVE
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <b className="bigt" style={{ fontSize: "14px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", display: "block" }}>{activeSession.n}</b>
-            <div className="mut sm" style={{ fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{activeSession.tag}</div>
+      <div className="shd" style={{ background: "rgba(9, 11, 14, 0.96)", gap: "10px" }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="meta-row" style={{ marginBottom: "2px" }}>
+            <span style={{ color: "var(--acc)", fontWeight: 700 }}>Active Session</span>
+            <span className="meta-sep" aria-hidden="true">·</span>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{activeSession.tag}</span>
           </div>
+          <b className="bigt" style={{ fontSize: "15px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", display: "block" }}>
+            {activeSession.n}
+          </b>
         </div>
 
-        <div style={{ display: "flex", gap: "5px", alignItems: "center", flexShrink: 0 }}>
+        <div style={{ display: "flex", gap: "6px", alignItems: "center", flexShrink: 0 }}>
           <button
+            type="button"
             className="btn gh sm"
-            style={{ padding: "6px 8px", fontSize: "12px", background: soundEnabled ? "rgba(255, 107, 44, 0.15)" : undefined, borderColor: soundEnabled ? "var(--acc)" : undefined }}
-            onClick={() => setSoundEnabled(!soundEnabled)}
-            title="Toggle Voice & Sound"
+            style={{
+              minWidth: "40px",
+              padding: "0 10px",
+              borderColor: sound ? "var(--acc)" : "var(--ln)",
+              color: sound ? "var(--acc2)" : "var(--mut)"
+            }}
+            onClick={() => setSound(!sound)}
+            aria-label={sound ? "Mute voice and chimes" : "Unmute voice and chimes"}
+            title={sound ? "Sound On" : "Sound Off"}
           >
-            {soundEnabled ? "🔊" : "🔇"}
+            {sound ? "Sound On" : "Muted"}
           </button>
+          {!isDone && (
+            <>
+              <button
+                type="button"
+                className="btn gh sm"
+                style={{ minWidth: "40px", padding: "0 10px" }}
+                onClick={() => setIsRunning(!isRunning)}
+                aria-label={isRunning ? "Pause timer" : "Resume timer"}
+              >
+                {isRunning ? "Pause" : "Resume"}
+              </button>
+              <button
+                type="button"
+                className="btn gh sm"
+                style={{ minWidth: "40px", padding: "0 10px" }}
+                onClick={advanceStep}
+                aria-label="Skip step"
+              >
+                Skip
+              </button>
+            </>
+          )}
           <button
-            className="btn gh sm"
-            style={{ padding: "6px 8px", fontSize: "12px" }}
-            onClick={() => setIsRunning(!isRunning)}
-            title={isRunning ? "Pause" : "Resume"}
-          >
-            {isRunning ? "⏸" : "▶"}
-          </button>
-          <button
-            className="btn gh sm"
-            style={{ padding: "6px 8px", fontSize: "12px" }}
-            onClick={advanceStep}
-            title="Skip"
-          >
-            ⏭
-          </button>
-          <button
-            className="btn gh sm"
-            style={{ padding: "6px 8px", fontSize: "13px" }}
-            onClick={() => setShowQuitConfirm(true)}
-            title="Exit"
+            type="button"
+            className="xbtn"
+            onClick={() => (isDone ? setActiveSession(null) : setShowQuitConfirm(true))}
+            aria-label="Exit workout"
           >
             ✕
           </button>
         </div>
       </div>
 
-      {/* Floating XP Reward Badge */}
+      {/* Floating XP Reward Toast */}
       {showXpBadge && (
         <div
+          role="status"
           style={{
             position: "fixed",
-            top: "70px",
-            right: "24px",
-            background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-            color: "#fff",
-            padding: "8px 16px",
-            borderRadius: "99px",
-            fontWeight: "900",
-            fontSize: "14px",
-            boxShadow: "0 8px 24px rgba(255, 107, 44, 0.6)",
-            zIndex: 1100,
-            animation: "up 0.25s ease-out"
+            top: "68px",
+            right: "18px",
+            background: "var(--acc)",
+            color: "#090b0e",
+            padding: "6px 14px",
+            borderRadius: "10px",
+            fontWeight: 800,
+            fontSize: "13px",
+            zIndex: 1100
           }}
         >
-          ⭐ +25 XP EARNED!
+          +25 XP
         </div>
       )}
 
-      {/* Main Action Arena */}
-      <div
-        className="sbd"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(300px, 460px) 1fr",
-          gap: "24px",
-          alignItems: "center",
-          maxWidth: "1050px",
-          width: "100%",
-          margin: "0 auto",
-          padding: "16px 20px"
-        }}
-      >
-        {/* Left: Real Looping Video Motion Guide / Artwork */}
+      {/* Main Arena */}
+      <div className="sbd">
+        {/* Left: Video / Artwork + Exercise Bar */}
         <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%" }}>
           <div
             style={{
               position: "relative",
               width: "100%",
               aspectRatio: "16 / 9",
-              background: "#080a0d",
-              borderRadius: "20px",
+              background: "#06080b",
+              borderRadius: "16px",
               overflow: "hidden",
-              border: isWork ? "2px solid var(--acc)" : isRest ? "2px solid var(--ok)" : "2px solid var(--warn)",
-              boxShadow: isWork ? "0 16px 48px rgba(255, 107, 44, 0.35)" : "0 14px 40px rgba(0, 0, 0, 0.7)"
+              border: `1.5px solid ${isWork ? "var(--acc)" : isRest ? "var(--ok)" : "var(--warn)"}`
             }}
           >
             {viewMode === "video" && media.video ? (
-              <>
-                <video
-                  ref={videoRef}
-                  src={media.video}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="metadata"
-                  controlsList="nodownload noplaybackrate nofullscreen"
-                  disablePictureInPicture
-                  onContextMenu={(e) => e.preventDefault()}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "contain",
-                    display: "block",
-                    pointerEvents: "none",
-                    userSelect: "none",
-                    WebkitTouchCallout: "none"
-                  }}
-                />
-                {/* Proprietary Protective Video Guard Shield */}
-                <div
-                  className="video-guard-shield"
-                  onContextMenu={(e) => e.preventDefault()}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    zIndex: 2,
-                    userSelect: "none",
-                    WebkitTouchCallout: "none"
-                  }}
-                />
-              </>
+              <video
+                ref={videoRef}
+                key={media.video}
+                src={media.video}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="metadata"
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  display: "block"
+                }}
+              />
             ) : (
               <img
                 src={media.img}
-                alt={currentStep?.x}
+                alt={currentStep?.x || "Exercise reference"}
+                referrerPolicy="no-referrer"
                 style={{
                   width: "100%",
                   height: "100%",
@@ -417,7 +372,7 @@ export default function WorkoutPlayer() {
               />
             )}
 
-            {/* Top Controls on Video */}
+            {/* Video Top Controls */}
             <div
               style={{
                 position: "absolute",
@@ -426,103 +381,111 @@ export default function WorkoutPlayer() {
                 right: "10px",
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center"
+                alignItems: "center",
+                gap: "8px"
               }}
             >
               <span
                 style={{
                   background: isWork ? "var(--acc)" : isRest ? "var(--ok)" : "var(--warn)",
-                  color: "#000",
+                  color: "#090b0e",
                   padding: "4px 10px",
-                  borderRadius: "99px",
-                  fontSize: "10px",
-                  fontWeight: "900",
-                  letterSpacing: "0.08em"
+                  borderRadius: "8px",
+                  fontSize: "11px",
+                  fontWeight: 800
                 }}
               >
-                {isPrep ? "🟡 GET READY" : isWork ? "🔥 WATCH & PERFORM" : "🟢 RESTING"}
+                {isDone ? "Completed" : isPrep ? "Get Ready" : isWork ? "Work" : "Rest"}
               </span>
 
-              <div style={{ display: "flex", gap: "4px", background: "rgba(0,0,0,0.7)", padding: "3px", borderRadius: "8px", backdropFilter: "blur(6px)" }}>
+              <div style={{ display: "flex", gap: "4px", background: "rgba(9,11,14,0.8)", padding: "3px", borderRadius: "8px", border: "1px solid var(--ln)" }}>
                 <button
-                  className={`btn sm ${viewMode === "video" ? "" : "gh"}`}
-                  style={{ padding: "2px 8px", fontSize: "10px" }}
+                  type="button"
                   onClick={() => setViewMode("video")}
+                  style={{
+                    padding: "4px 8px",
+                    borderRadius: "6px",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    background: viewMode === "video" ? "var(--acc)" : "transparent",
+                    color: viewMode === "video" ? "#090b0e" : "var(--mut)"
+                  }}
                 >
-                  🎬 Video Demo
+                  Video
                 </button>
                 <button
-                  className={`btn sm ${viewMode === "artwork" ? "" : "gh"}`}
-                  style={{ padding: "2px 8px", fontSize: "10px" }}
+                  type="button"
                   onClick={() => setViewMode("artwork")}
+                  style={{
+                    padding: "4px 8px",
+                    borderRadius: "6px",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    background: viewMode === "artwork" ? "var(--acc)" : "transparent",
+                    color: viewMode === "artwork" ? "#090b0e" : "var(--mut)"
+                  }}
                 >
-                  🎨 Artwork
+                  Artwork
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Clean Exercise Info Bar (OUTSIDE the video frame: hands and floor are 100% visible) */}
+          {/* Exercise Info Bar (never clipped on mobile) */}
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              background: "rgba(18, 22, 27, 0.94)",
-              backdropFilter: "blur(10px)",
-              padding: "10px 16px",
-              borderRadius: "14px",
+              gap: "10px",
+              background: "var(--p)",
+              padding: "12px 14px",
+              borderRadius: "12px",
               border: "1px solid var(--ln)"
             }}
           >
-            <div>
-              <span className="cali-acc" style={{ fontSize: "10px", display: "block" }}>
-                {isRest ? "UP NEXT" : "CURRENT EXERCISE"}
+            <div style={{ minWidth: 0 }}>
+              <span className="cali-acc" style={{ fontSize: "11px", display: "block" }}>
+                {isDone ? "Session Complete" : isRest ? "Up Next" : "Current Movement"}
               </span>
-              <b style={{ color: "#fff", display: "block", fontSize: "16px", margin: "1px 0" }}>
-                {currentStep?.x}
+              <b style={{ color: "var(--tx)", display: "block", fontSize: "16px" }}>
+                {isDone ? activeSession.n : currentStep?.x}
               </b>
             </div>
-            <span className="pill" style={{ fontSize: "11.5px", borderColor: "var(--ln)" }}>
-              {currentStep?.set ? `Set ${currentStep.set} of ${currentStep.sets}` : "Prepare your space"}
+            <span className="mut mono-num" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>
+              {currentStep?.set ? `Set ${currentStep.set} / ${currentStep.sets}` : isDone ? "Done" : "Prep"}
             </span>
           </div>
         </div>
 
-        {/* Right: Step-by-Step Instructions & Clean Action */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
+        {/* Right: Active HUD */}
+        <div style={{ width: "100%" }}>
           {isDone ? (
-            <div style={{ textAlign: "center", padding: "16px 10px", width: "100%", maxWidth: "460px" }}>
-              <div style={{ fontSize: "56px" }}>🏆</div>
-              <h2 style={{ fontSize: "26px", color: "var(--ok)", margin: "8px 0 4px" }}>
-                Workout Crushed!
-              </h2>
-              <p className="mut sm" style={{ fontSize: "13.5px", margin: "0 auto 10px" }}>
-                Session saved & weekly volume logged in the cloud.
+            <div className="card" style={{ textAlign: "center", padding: "24px 20px" }}>
+              <span style={{ color: "var(--ok)", fontWeight: 700, fontSize: "12px", letterSpacing: "0.08em" }}>
+                SESSION COMPLETE
+              </span>
+              <h2 style={{ fontSize: "26px", margin: "6px 0 6px" }}>Workout Logged</h2>
+              <p className="mut sm" style={{ marginBottom: "10px" }}>
+                Your volume and streak have been updated.
               </p>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "var(--acc)" }}>
-                ⭐ +{earnedXp + 50} XP Earned!
+              <div className="mono-num" style={{ fontSize: "16px", fontWeight: 800, color: "var(--acc)" }}>
+                +{earnedXp + 50} XP Earned
               </div>
 
-              {/* Trained Skills & Progressive Milestones */}
               {trainedSkills.length > 0 && (
                 <div
                   style={{
-                    marginTop: "16px",
-                    background: "rgba(18, 22, 27, 0.75)",
+                    marginTop: "18px",
+                    background: "var(--p2)",
                     border: "1px solid var(--ln)",
                     borderRadius: "14px",
                     padding: "14px",
                     textAlign: "left"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span style={{ fontSize: "12px", fontWeight: "800", textTransform: "uppercase", letterSpacing: "0.8px", color: "var(--acc)" }}>
-                      🎯 Calisthenics Progression
-                    </span>
-                    <span style={{ fontSize: "11px", color: "var(--mut)" }}>
-                      Weekly routine
-                    </span>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--acc2)", marginBottom: "10px" }}>
+                    Skills Trained Today
                   </div>
 
                   {trainedSkills.map((s) => {
@@ -536,52 +499,43 @@ export default function WorkoutPlayer() {
                         key={s.id}
                         style={{
                           padding: "10px",
-                          margin: "8px 0",
+                          marginTop: "8px",
                           borderRadius: "10px",
-                          background: "rgba(255, 255, 255, 0.03)",
+                          background: "var(--p)",
                           border: "1px solid var(--ln)",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
-                          gap: "8px",
+                          gap: "10px",
                           flexWrap: "wrap"
                         }}
                       >
-                        <div style={{ flex: 1, minWidth: "160px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <span style={{ fontSize: "15px" }}>{s.icon}</span>
-                            <b style={{ fontSize: "13px" }}>{s.n}</b>
-                            <span className="pill sm" style={{ fontSize: "9.5px", padding: "1px 5px" }}>
+                        <div style={{ flex: 1, minWidth: "150px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <b style={{ fontSize: "13.5px" }}>{s.n}</b>
+                            <span className="mut mono-num" style={{ fontSize: "11.5px" }}>
                               Lv{doneCount}/{s.lv.length}
                             </span>
                           </div>
                           {currentMilestone && (
-                            <div style={{ fontSize: "11.5px", color: "var(--mut)", marginTop: "3px" }}>
-                              Target: <b style={{ color: "var(--tx)" }}>Lv{doneCount + 1} · {currentMilestone[0]}</b>
-                              <span style={{ display: "block", color: "var(--mut)", fontSize: "11px" }}>
-                                {currentMilestone[1]}
-                              </span>
+                            <div className="mut" style={{ fontSize: "12px", marginTop: "3px" }}>
+                              Next: <b style={{ color: "var(--tx)" }}>Lv{doneCount + 1} · {currentMilestone[0]}</b>
                             </div>
                           )}
                           {isAllDone && (
-                            <div style={{ fontSize: "11.5px", color: "var(--ok)", marginTop: "3px" }}>
-                              ✓ 100% Tree Mastered!
+                            <div style={{ fontSize: "12px", color: "var(--ok)", marginTop: "3px" }}>
+                              Tree 100% mastered
                             </div>
                           )}
                         </div>
 
                         {!isAllDone && (
                           <button
+                            type="button"
                             className="btn sm"
-                            style={{
-                              padding: "6px 12px",
-                              fontSize: "11.5px",
-                              background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                              whiteSpace: "nowrap"
-                            }}
                             onClick={() => advanceSkill(s.id)}
                           >
-                            🚀 Advance Lv{doneCount + 1}
+                            Advance Lv{doneCount + 1}
                           </button>
                         )}
                       </div>
@@ -590,116 +544,66 @@ export default function WorkoutPlayer() {
                 </div>
               )}
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "18px", width: "100%" }}>
-                <button
-                  className="btn"
-                  onClick={() => setShowFlexCard(true)}
-                  style={{
-                    width: "100%",
-                    justifyContent: "center",
-                    padding: "12px 20px",
-                    fontSize: "14px",
-                    background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                    fontWeight: "800",
-                    boxShadow: "0 4px 18px rgba(255, 107, 44, 0.35)"
-                  }}
-                >
-                  📸 Share Flex Card (Story / WhatsApp)
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "18px" }}>
+                <button type="button" className="btn" style={{ width: "100%" }} onClick={() => setShowFlexCard(true)}>
+                  Share Flex Card
                 </button>
-
                 <button
-                  className="btn"
+                  type="button"
+                  className="btn gh"
+                  style={{ width: "100%" }}
                   onClick={() => setActiveSession(null)}
-                  style={{
-                    width: "100%",
-                    justifyContent: "center",
-                    padding: "12px 24px",
-                    fontSize: "14px",
-                    background: "linear-gradient(135deg, #3ed598 0%, #209968 100%)",
-                    color: "#000",
-                    fontWeight: "800"
-                  }}
                 >
-                  ✔ Done & Save Session
+                  Done & Return
                 </button>
               </div>
             </div>
           ) : isPrep ? (
-            /* Prep Screen */
-            <div
-              style={{
-                width: "100%",
-                background: "rgba(255, 211, 77, 0.08)",
-                border: "2px solid var(--warn)",
-                borderRadius: "20px",
-                padding: "24px",
-                textAlign: "center"
-              }}
-            >
-              <span className="pill" style={{ borderColor: "var(--warn)", color: "var(--warn)", marginBottom: "8px" }}>
-                ⏳ PREPARE YOUR BODY
-              </span>
-              <h3 style={{ fontSize: "22px", margin: "8px 0" }}>
-                Starting in:
-              </h3>
-              <div className="clk" style={{ color: "var(--warn)", fontSize: "72px", margin: "4px 0" }}>
+            <div className="card" style={{ borderColor: "rgba(251, 191, 36, 0.5)", textAlign: "center", padding: "24px 20px" }}>
+              <span className="ph prep">Prepare Your Space</span>
+              <div className="clk" style={{ color: "var(--warn)", margin: "12px 0" }}>
                 {timer}
               </div>
-              <p style={{ fontSize: "15px", color: "var(--tx)", fontWeight: "600" }}>
-                🎯 Target: <span style={{ color: "var(--acc)" }}>{currentStep?.target}</span> of {currentStep?.x}
+              <p style={{ fontSize: "15px", fontWeight: 600 }}>
+                First up: <span style={{ color: "var(--acc2)" }}>{currentStep?.target}</span> · {currentStep?.x}
               </p>
-              <button
-                className="btn"
-                style={{ marginTop: "16px", padding: "10px 20px", fontSize: "13px" }}
-                onClick={advanceStep}
-              >
-                ▶ Start Right Now
+              <button type="button" className="btn" style={{ marginTop: "18px", width: "100%" }} onClick={advanceStep}>
+                Start Right Now
               </button>
             </div>
           ) : isWork ? (
-            /* Active Workout HUD: Clean, Clear & Frictionless */
-            <div
-              style={{
-                width: "100%",
-                background: "linear-gradient(180deg, #1d1612 0%, #12161b 100%)",
-                border: "2px solid var(--acc)",
-                borderRadius: "20px",
-                padding: "26px 22px",
-                textAlign: "center",
-                boxShadow: "0 14px 44px rgba(255, 107, 44, 0.25)"
-              }}
-            >
-              {/* Huge Action Title */}
-              <div style={{ margin: "4px 0 14px" }}>
-                {isManualRep ? (
-                  <>
-                    <h2 style={{ fontSize: "clamp(30px, 6vw, 44px)", fontWeight: "900", color: "#fff", margin: 0 }}>
-                      DO {targetReps} REPS NOW
-                    </h2>
-                    <span className="mut sm" style={{ fontSize: "13px", display: "block", marginTop: "4px" }}>
-                      Set {currentStep?.set} of {currentStep?.sets} · Follow the form video reference
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <h2 style={{ fontSize: "clamp(28px, 6vw, 38px)", fontWeight: "900", color: "#fff", margin: 0 }}>
-                      HOLD POSITION
-                    </h2>
-                    <div className="clk" style={{ color: "var(--acc)", fontSize: "64px", margin: "2px 0" }}>
-                      {timer}s
-                    </div>
-                  </>
-                )}
-              </div>
+            <div className="card" style={{ borderColor: "rgba(255, 107, 44, 0.55)", textAlign: "center", padding: "22px 20px" }}>
+              {isManualRep ? (
+                <>
+                  <span className="ph WORK">Set {currentStep?.set} of {currentStep?.sets}</span>
+                  <h2 style={{ fontSize: "clamp(26px, 5vw, 38px)", fontWeight: 900, margin: "8px 0 4px" }}>
+                    {targetReps} Reps
+                  </h2>
+                  <p className="mut sm">Control every rep with strict form</p>
+                </>
+              ) : (
+                <>
+                  <span className="ph WORK">
+                    Hold · Set {currentStep?.set} of {currentStep?.sets}
+                    {currentStep?.perSide ? " (Per Side)" : ""}
+                  </span>
+                  <div className="clk" style={{ color: "var(--acc)", margin: "8px 0 4px" }}>
+                    {timer}s
+                  </div>
+                  {currentStep?.perSide && (
+                    <p className="mut sm">Complete {currentStep.t}s on each side before resting</p>
+                  )}
+                </>
+              )}
 
-              {/* 3 Form Cues */}
+              {/* Form Cues */}
               <div
                 style={{
                   textAlign: "left",
-                  background: "rgba(11, 13, 16, 0.85)",
-                  padding: "14px 18px",
+                  background: "var(--p2)",
+                  padding: "12px 14px",
                   borderRadius: "12px",
-                  margin: "12px 0 20px",
+                  margin: "16px 0 18px",
                   border: "1px solid var(--ln)",
                   display: "flex",
                   flexDirection: "column",
@@ -707,71 +611,39 @@ export default function WorkoutPlayer() {
                 }}
               >
                 {currentStep?.cues?.slice(0, 3).map((cue, idx) => (
-                  <div key={idx} style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "13px" }}>
-                    <span style={{ color: "var(--ok)", fontWeight: "bold" }}>✔</span>
-                    <span style={{ color: "var(--tx)" }}>{cue}</span>
+                  <div key={idx} style={{ display: "flex", gap: "8px", alignItems: "flex-start", fontSize: "13px" }}>
+                    <span style={{ color: "var(--ok)", fontWeight: 700 }} aria-hidden="true">✓</span>
+                    <span>{cue}</span>
                   </div>
                 ))}
               </div>
 
-              {/* Single Big Green Finish Button */}
               {isManualRep ? (
                 <button
+                  type="button"
                   className="btn"
-                  style={{
-                    width: "100%",
-                    justifyContent: "center",
-                    padding: "18px 24px",
-                    fontSize: "17px",
-                    fontWeight: "900",
-                    background: "linear-gradient(135deg, #3ed598 0%, #20b275 100%)",
-                    color: "#0b0d10",
-                    boxShadow: "0 8px 28px rgba(62, 213, 152, 0.45)"
-                  }}
+                  style={{ width: "100%", minHeight: "52px", fontSize: "15px", background: "var(--ok)", color: "#090b0e" }}
                   onClick={advanceStep}
                 >
-                  ✅ I FINISHED MY {targetReps} REPS → START REST
+                  Finished Set → Start Rest
                 </button>
               ) : (
-                <button
-                  className="btn gh"
-                  style={{ width: "100%", justifyContent: "center", padding: "14px" }}
-                  onClick={advanceStep}
-                >
-                  ⏭ Finish Hold Early & Rest
+                <button type="button" className="btn gh" style={{ width: "100%" }} onClick={advanceStep}>
+                  Finish Hold Early & Rest
                 </button>
               )}
             </div>
           ) : (
-            /* Rest Phase */
-            <div
-              style={{
-                width: "100%",
-                background: "rgba(62, 213, 152, 0.08)",
-                border: "2px solid var(--ok)",
-                borderRadius: "20px",
-                padding: "24px",
-                textAlign: "center"
-              }}
-            >
-              <span className="pill" style={{ borderColor: "var(--ok)", color: "var(--ok)", marginBottom: "8px" }}>
-                ☕ REST & RECOVER
-              </span>
-              <h3 style={{ fontSize: "20px", margin: "6px 0 2px" }}>
-                Take Deep Breaths
-              </h3>
-              <div className="clk" style={{ color: "var(--ok)", fontSize: "68px", margin: "4px 0" }}>
+            <div className="card" style={{ borderColor: "rgba(52, 211, 153, 0.45)", textAlign: "center", padding: "24px 20px" }}>
+              <span className="ph REST">Rest & Recover</span>
+              <div className="clk" style={{ color: "var(--ok)", margin: "10px 0 6px" }}>
                 {timer}s
               </div>
-              <p className="mut sm" style={{ marginBottom: "16px" }}>
-                Get ready for next set: <b>{currentStep?.x}</b> (Set {currentStep?.set} of {currentStep?.sets}).
+              <p className="mut sm" style={{ marginBottom: "18px" }}>
+                Up next: <b style={{ color: "var(--tx)" }}>{currentStep?.x}</b> (Set {currentStep?.set} of {currentStep?.sets})
               </p>
-              <button
-                className="btn"
-                style={{ width: "100%", justifyContent: "center", padding: "12px 20px" }}
-                onClick={advanceStep}
-              >
-                ⚡ Skip Rest & Start Next Move →
+              <button type="button" className="btn" style={{ width: "100%" }} onClick={advanceStep}>
+                Skip Rest & Continue
               </button>
             </div>
           )}
@@ -779,37 +651,35 @@ export default function WorkoutPlayer() {
       </div>
 
       {/* Bottom Exercise Flow Bar */}
-      <div className="chipsrow">
+      <div className="chipsrow" aria-label="Workout sequence">
         {activeSession.ex.map((e, i) => {
           const exObj = EXDB.find((item) => item.id === e.x) || { n: e.x };
-          const isCurrent = currentStep?.ci === i;
-          const isCompleted = currentStep?.ci > i || isDone;
+          const isCurrent = currentStep?.ci === i && !isDone;
+          const isCompleted = (currentStep?.ci > i && !isPrep) || isDone;
           return (
-            <span
-              key={i}
-              className={`chip ${isCurrent ? "cur" : ""} ${isCompleted ? "done" : ""}`}
-            >
+            <span key={i} className={`chip ${isCurrent ? "cur" : ""} ${isCompleted ? "done" : ""}`}>
               {exObj.n} ×{e.s}
             </span>
           );
         })}
       </div>
 
-      {/* In-App Quit Dialog */}
+      {/* Quit Confirm Modal */}
       {showQuitConfirm && (
         <div className="ov show" style={{ zIndex: 1200 }} onClick={(e) => e.target === e.currentTarget && setShowQuitConfirm(false)}>
           <div className="sheet" style={{ maxWidth: "380px", textAlign: "center" }}>
             <h3 style={{ fontSize: "20px" }}>End Guided Session?</h3>
             <p className="mut sm" style={{ margin: "8px 0 20px" }}>
-              Are you sure you want to quit? Unfinished workout progress will not be logged.
+              Unfinished workout progress will not be logged.
             </p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-              <button className="btn gh" onClick={() => setShowQuitConfirm(false)}>
-                Continue Training
+            <div className="grid g2" style={{ gap: "10px" }}>
+              <button type="button" className="btn gh" onClick={() => setShowQuitConfirm(false)}>
+                Keep Training
               </button>
               <button
+                type="button"
                 className="btn"
-                style={{ background: "#ff4d4d" }}
+                style={{ background: "var(--danger)", color: "#090b0e" }}
                 onClick={() => {
                   setShowQuitConfirm(false);
                   setActiveSession(null);
@@ -822,16 +692,15 @@ export default function WorkoutPlayer() {
         </div>
       )}
 
-      {/* Viral Flex Card Modal */}
       <FlexCardModal
         isOpen={showFlexCard}
         onClose={() => setShowFlexCard(false)}
         data={{
           title: activeSession?.n || "Training Session",
           streak: getStreak ? getStreak() : 1,
-          mins: Math.max(1, Math.round((Date.now() - startTime) / 60000)),
+          mins: completedMins,
           xp: earnedXp + 50,
-          masteryPct: getSkillsPct ? getSkillsPct() : 25
+          masteryPct: getSkillsPct ? getSkillsPct() : 0
         }}
       />
     </div>

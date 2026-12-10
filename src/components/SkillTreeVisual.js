@@ -13,25 +13,25 @@ const TOON_MAP = {
   lsit: "/illustrations/lsit.jpg"
 };
 
-export default function SkillTreeVisual({ skillId }) {
+export default function SkillTreeVisual({ skillId, label, active = true }) {
   const imgSrc = TOON_MAP[skillId] || "/illustrations/pullup.jpg";
 
   return (
     <div
       style={{
-        width: "64px",
-        height: "64px",
-        borderRadius: "14px",
+        width: "58px",
+        height: "58px",
+        borderRadius: "12px",
         overflow: "hidden",
-        border: "2px solid var(--acc)",
-        boxShadow: "0 0 14px rgba(255, 107, 44, 0.3)",
+        border: active ? "1px solid rgba(255, 107, 44, 0.55)" : "1px solid var(--ln-strong)",
         flexShrink: 0,
-        position: "relative"
+        position: "relative",
+        background: "#090b0e"
       }}
     >
       <img
         src={imgSrc}
-        alt={skillId}
+        alt={label || skillId}
         style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
       />
     </div>

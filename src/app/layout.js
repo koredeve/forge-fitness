@@ -5,34 +5,41 @@ import GlobalModals from "@/components/GlobalModals";
 import CoachAssistant from "@/components/CoachAssistant";
 import { AuthProvider } from "@/context/AuthContext";
 import { FitnessProvider } from "@/context/FitnessContext";
-import { Inter, Archivo } from "next/font/google";
+import { Plus_Jakarta_Sans, Archivo, JetBrains_Mono } from "next/font/google";
 
-const inter = Inter({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
   display: "swap",
 });
 
 const archivo = Archivo({
   subsets: ["latin"],
-  weight: ["800", "900"],
+  weight: ["700", "800", "900"],
+  variable: "--font-display",
   display: "swap",
 });
 
-import SecurityShield from "@/components/SecurityShield";
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "700"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const viewport = {
-  themeColor: "#0b0d10",
+  themeColor: "#090b0e",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
 };
 
 export const metadata = {
   metadataBase: new URL("https://forgehim.vercel.app"),
-  title: "FORGE HIM — Elite Calisthenics & Bodyweight Architecture for Men",
-  description: "Master bodyweight leverage, explosive relative strength, and progressive calisthenics skill trees. Precision-engineered for the male physique.",
+  title: "FORGE HIM — Elite Calisthenics & Bodyweight Architecture",
+  description:
+    "Master bodyweight leverage, explosive relative strength, and progressive calisthenics skill trees. Precision-engineered for the male physique.",
   applicationName: "FORGE HIM",
   appleWebApp: {
     capable: true,
@@ -50,8 +57,9 @@ export const metadata = {
   openGraph: {
     type: "website",
     siteName: "FORGE HIM",
-    title: "FORGE HIM — Elite Calisthenics & Bodyweight Architecture for Men",
-    description: "Master bodyweight leverage, explosive relative strength, and progressive calisthenics skill trees. Precision-engineered for the male physique.",
+    title: "FORGE HIM — Elite Calisthenics & Bodyweight Architecture",
+    description:
+      "Master bodyweight leverage, explosive relative strength, and progressive calisthenics skill trees. Precision-engineered for the male physique.",
     images: [
       {
         url: "/banners/hero.jpg",
@@ -63,7 +71,7 @@ export const metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "FORGE — Calisthenics-First Fitness",
+    title: "FORGE HIM — Elite Calisthenics & Bodyweight Architecture",
     description: "Own your bodyweight. Calisthenics first, hybrid always.",
     images: ["/banners/hero.jpg"],
   },
@@ -71,17 +79,19 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${plusJakarta.variable} ${archivo.variable} ${jetbrainsMono.variable}`}
+    >
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </head>
-      <body className={`${inter.className}`}>
+      <body>
         <AuthProvider>
           <FitnessProvider>
-            <SecurityShield />
             <Navbar />
             <main>{children}</main>
             <WorkoutPlayer />

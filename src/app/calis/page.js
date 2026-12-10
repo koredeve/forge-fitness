@@ -6,15 +6,26 @@ import { useAuth } from "@/context/AuthContext";
 import SkillTreeVisual from "@/components/SkillTreeVisual";
 import WorkoutModal from "@/components/WorkoutModal";
 import ExerciseModal from "@/components/ExerciseModal";
-import AuthGate from "@/components/AuthGate";
 import { haptics } from "@/lib/haptics";
 
 // Free tier access list (Pull-Up & Dip up to Lv2)
 const FREE_SKILLS = ["pullup", "dip"];
 
+const SKILL_TO_EX_ALIAS = {
+  flev: "frontlev",
+  pullup: "pullup",
+  dip: "dip",
+  muscleup: "muscleup",
+  planche: "planche",
+  hstand: "hstand",
+  pistol: "pistol",
+  nordic: "nordic",
+  lsit: "lsit"
+};
+
 export default function Calis() {
   const { skills, toggleSkill, getSkillsPct, startWorkout } = useFitness();
-  const { isPro, openProModal } = useAuth();
+  const { user, isPro, openProModal, openAuthModal } = useAuth();
 
   const [openSkills, setOpenSkills] = useState({
     pullup: true
@@ -29,12 +40,13 @@ export default function Calis() {
   const masteryPct = getSkillsPct();
 
   const openFormPreview = (levelTitle, skillId) => {
-    const match = EXDB.find(
-      (e) =>
-        e.id === skillId ||
-        levelTitle.toLowerCase().includes(e.n.toLowerCase()) ||
-        e.n.toLowerCase().includes(levelTitle.split("·")[0].trim().toLowerCase())
-    ) || EXDB.find((e) => e.cat === "calis");
+    const cleanTitle = levelTitle.split("·")[0].trim().toLowerCase();
+    const aliasId = SKILL_TO_EX_ALIAS[skillId] || skillId;
+    const match =
+      EXDB.find((e) => levelTitle.toLowerCase().includes(e.n.toLowerCase())) ||
+      EXDB.find((e) => e.n.toLowerCase().includes(cleanTitle)) ||
+      EXDB.find((e) => e.id === aliasId) ||
+      EXDB.find((e) => e.cat === "calis");
     setSelectedEx(match);
   };
 
@@ -49,112 +61,146 @@ export default function Calis() {
     toggleSkill(skillId, levelIdx);
   };
 
+  const totalLevels = SKILLS.reduce((sum, s) => sum + s.lv.length, 0);
+  const doneLevels = SKILLS.reduce((sum, s) => sum + (skills[s.id] || []).filter(Boolean).length, 0);
+
   return (
-    <AuthGate
-      title="Calisthenics Hub"
-      subtitle="Sign in to unlock interactive skill ladders, track your progression levels, and view biomechanical video motion guides."
-      icon="🤸"
-    >
-      <div className="vw active" id="v-calis">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
-          <div>
-            <h1 className="pg">
-              Calisthenics <em>Hub</em>
-            </h1>
-            <p className="sub">
-              Your body is the barbell. Master bodyweight physics, climb the skill trees, and unlock elite relative strength.
-            </p>
-          </div>
+    <div className="vw active" id="v-calis">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
+        <div>
+          <h1 className="pg">
+            Calisthenics <em>Hub</em>
+          </h1>
+          <p className="sub" style={{ marginBottom: "14px" }}>
+            Your body is the barbell. Climb {SKILLS.length} progressive skill ladders, inspect form guides, and track strict bodyweight standards.
+          </p>
+        </div>
 
-          {!isPro && (
-            <button
-              className="btn"
+        {!isPro && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => openProModal("All Calisthenics Master Trees")}
+          >
+            Unlock All {SKILLS.length} Trees
+          </button>
+        )}
+      </div>
+
+      {!user && (
+        <div
+          className="card"
+          style={{
+            padding: "12px 16px",
+            marginBottom: "16px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "10px",
+            background: "var(--p2)"
+          }}
+        >
+          <span className="mut sm">
+            Guest mode: Pull-Up & Dip Levels 1–2 are unlocked and saved on this device. Sign in to sync or start your 7-day PRO trial.
+          </span>
+          <button
+            type="button"
+            className="btn gh sm"
+            onClick={() => openAuthModal("Sign in to sync your skill mastery across devices.", "signup")}
+          >
+            Sign In / Free Trial
+          </button>
+        </div>
+      )}
+
+      <div className="stats" style={{ marginTop: 0 }}>
+        <div className="stat">
+          <b style={{ color: "var(--acc)" }}>{masteryPct}%</b>
+          <span>Overall mastery</span>
+        </div>
+        <div className="stat">
+          <b>
+            {doneLevels} / {totalLevels}
+          </b>
+          <span>Standards met</span>
+        </div>
+        <div className="stat">
+          <b>{SKILLS.length}</b>
+          <span>Skill ladders</span>
+        </div>
+        <div className="stat">
+          <b>{isPro ? "PRO" : "FREE"}</b>
+          <span>Current tier</span>
+        </div>
+      </div>
+
+      <div className="sect">
+        <h2>Skill Trees</h2>
+        <span className="mut">{SKILLS.length} mastery progressions</span>
+      </div>
+
+      <div className="grid g2" id="skGrid" style={{ alignItems: "start" }}>
+        {SKILLS.map((s) => {
+          const userLevels = skills[s.id] || [];
+          const doneCount = s.lv.filter((_, i) => userLevels[i]).length;
+          const pct = Math.round((doneCount / s.lv.length) * 100);
+          const isOpen = !!openSkills[s.id];
+          const isSkillLocked = !isPro && !FREE_SKILLS.includes(s.id);
+
+          return (
+            <div
+              key={s.id}
+              className={`card skill ${isOpen ? "open" : ""}`}
+              id={`sk-${s.id}`}
               style={{
-                background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                boxShadow: "0 6px 20px rgba(255, 107, 44, 0.35)",
-                padding: "10px 18px",
-                fontSize: "13px"
+                background: isSkillLocked ? "rgba(17, 21, 27, 0.72)" : "var(--p)"
               }}
-              onClick={() => openProModal("All Calisthenics Master Trees")}
             >
-              👑 Unlock All Skills with PRO
-            </button>
-          )}
-        </div>
-
-        <div className="stats">
-          <div className="stat">
-            <b>{masteryPct}%</b>
-            <span>Overall mastery</span>
-          </div>
-        </div>
-
-        <div className="sect">
-          <h2>Visual Skill Trees</h2>
-          <span className="mut">{SKILLS.length} mastery progressions</span>
-        </div>
-
-        <div className="grid g2" id="skGrid">
-          {SKILLS.map((s) => {
-            const userLevels = skills[s.id] || [];
-            const doneCount = s.lv.filter((_, i) => userLevels[i]).length;
-            const pct = Math.round((doneCount / s.lv.length) * 100);
-            const isOpen = !!openSkills[s.id];
-            const isSkillLocked = !isPro && !FREE_SKILLS.includes(s.id);
-
-            return (
-              <div
-                key={s.id}
-                className={`card skill ${isOpen ? "open" : ""}`}
-                id={`sk-${s.id}`}
+              <button
+                type="button"
+                aria-expanded={isOpen}
                 style={{
-                  borderColor: isSkillLocked ? "var(--ln)" : undefined,
-                  background: isSkillLocked ? "rgba(18, 22, 27, 0.6)" : "var(--p)"
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  textAlign: "left"
                 }}
+                onClick={() => toggleOpen(s.id)}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    cursor: "pointer",
-                    gap: "12px"
-                  }}
-                  onClick={() => toggleOpen(s.id)}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                    <SkillTreeVisual skillId={s.id} />
-                    <div>
-                      <h4 style={{ margin: 0, fontSize: "16px", display: "flex", alignItems: "center", gap: "6px" }}>
-                        <span>
-                          {s.icon} {s.n}
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+                  <SkillTreeVisual skillId={s.id} label={s.n} active={!isSkillLocked} />
+                  <div style={{ minWidth: 0 }}>
+                    <h4 style={{ margin: 0, fontSize: "16px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <span>{s.n}</span>
+                      {isSkillLocked && (
+                        <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--acc)", letterSpacing: "0.04em" }}>
+                          PRO
                         </span>
-                        {isSkillLocked && (
-                          <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", padding: "2px 6px", fontSize: "9px" }}>
-                            🔒 PRO
-                          </span>
-                        )}
-                      </h4>
-                      <span className="mut sm" style={{ fontSize: "12px" }}>
-                        {doneCount} of {s.lv.length} levels unlocked
-                      </span>
-                    </div>
+                      )}
+                    </h4>
+                    <span className="mut sm" style={{ fontSize: "12.5px" }}>
+                      {doneCount} of {s.lv.length} standards · {isOpen ? "Hide" : "Expand"}
+                    </span>
                   </div>
-                  <span className="pct" style={{ fontSize: "18px", fontWeight: "900" }}>
-                    {pct}%
-                  </span>
                 </div>
+                <span className="pct" style={{ fontSize: "18px", fontWeight: 800, flexShrink: 0 }}>
+                  {pct}%
+                </span>
+              </button>
 
-                <div className="pb" style={{ marginTop: "12px" }}>
-                  <i style={{ width: `${pct}%` }}></i>
-                </div>
+              <div className="pb" style={{ marginTop: "12px" }}>
+                <i style={{ width: `${pct}%` }}></i>
+              </div>
 
-                <div className="lvls" style={{ display: isOpen ? "block" : "none", marginTop: "14px" }}>
+              {isOpen && (
+                <div className="lvls" style={{ display: "block", marginTop: "14px" }}>
                   {s.lv.map((l, i) => {
                     const isProLocked = !isPro && (!FREE_SKILLS.includes(s.id) || i >= 2);
-                    const isMastered = i < doneCount;
-                    const isCurrentTarget = i === doneCount && !isProLocked;
-                    const isFutureLocked = i > doneCount && !isProLocked;
+                    const isMastered = !!userLevels[i];
+                    const isCurrentTarget = !isMastered && i === doneCount && !isProLocked;
 
                     return (
                       <div
@@ -163,148 +209,153 @@ export default function Calis() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
+                          gap: "10px",
                           padding: "10px 12px",
-                          margin: "6px 0",
+                          margin: "7px 0",
                           borderRadius: "10px",
                           border: isCurrentTarget
-                            ? "1px solid rgba(255, 107, 44, 0.45)"
-                            : "1px dashed var(--ln)",
+                            ? "1px solid rgba(255, 107, 44, 0.5)"
+                            : "1px solid var(--ln)",
                           background: isCurrentTarget
                             ? "rgba(255, 107, 44, 0.06)"
                             : isMastered
-                            ? "rgba(62, 213, 152, 0.04)"
-                            : "transparent",
-                          opacity: isProLocked || isFutureLocked ? 0.65 : 1,
-                          transition: "all 0.2s ease"
+                            ? "rgba(52, 211, 153, 0.06)"
+                            : "var(--bg)",
+                          opacity: isProLocked ? 0.72 : 1
                         }}
                       >
-                        <label
-                          style={{ display: "flex", gap: "10px", alignItems: "center", cursor: "pointer", flex: 1 }}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleLevelClick(s.id, i, s.n);
+                        <button
+                          type="button"
+                          onClick={() => handleLevelClick(s.id, i, s.n)}
+                          style={{
+                            display: "flex",
+                            gap: "10px",
+                            alignItems: "flex-start",
+                            flex: 1,
+                            textAlign: "left",
+                            minWidth: 0
                           }}
                         >
-                          {isProLocked ? (
-                            <span style={{ fontSize: "14px", color: "var(--acc)" }}>🔒</span>
-                          ) : (
-                            <input
-                              type="checkbox"
-                              checked={isMastered}
-                              onChange={() => {}}
-                              style={{
-                                accentColor: "var(--ok)",
-                                width: "17px",
-                                height: "17px",
-                                cursor: "pointer"
-                              }}
-                            />
-                          )}
-                          <div>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                              <b style={{ color: isMastered ? "var(--ok)" : isCurrentTarget ? "var(--acc)" : "var(--tx)", fontSize: "13.5px" }}>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: "20px",
+                              height: "20px",
+                              borderRadius: "6px",
+                              marginTop: "2px",
+                              flexShrink: 0,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontSize: "12px",
+                              fontWeight: 800,
+                              background: isMastered ? "var(--ok)" : "transparent",
+                              color: isMastered ? "#090b0e" : isProLocked ? "var(--acc)" : "var(--mut)",
+                              border: isMastered ? "1px solid var(--ok)" : "1px solid var(--ln-strong)"
+                            }}
+                          >
+                            {isProLocked ? "🔒" : isMastered ? "✓" : ""}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <b
+                                style={{
+                                  color: isMastered ? "var(--ok)" : isCurrentTarget ? "var(--acc)" : "var(--tx)",
+                                  fontSize: "13.5px"
+                                }}
+                              >
                                 Lv{i + 1} · {l[0]}
                               </b>
                               {isProLocked && (
-                                <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "9px", padding: "1px 5px" }}>
-                                  👑 PRO
-                                </span>
-                              )}
-                              {isMastered && (
-                                <span className="pill" style={{ borderColor: "var(--ok)", color: "var(--ok)", fontSize: "9px", padding: "1px 5px" }}>
-                                  ✓ Mastered
-                                </span>
+                                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--acc)" }}>PRO</span>
                               )}
                               {isCurrentTarget && (
-                                <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "9px", padding: "1px 5px" }}>
-                                  🎯 Current Target
-                                </span>
-                              )}
-                              {isFutureLocked && (
-                                <span style={{ fontSize: "10px", color: "var(--mut)" }}>
-                                  (Requires Lv{i})
-                                </span>
+                                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--acc2)" }}>Next Target</span>
                               )}
                             </div>
-                            <span className="crit" style={{ display: "block", fontSize: "12px", marginTop: "2px" }}>
+                            <span className="mut" style={{ display: "block", fontSize: "12px", marginTop: "2px" }}>
                               {l[1]}
                             </span>
                           </div>
-                        </label>
+                        </button>
 
                         <button
+                          type="button"
                           className="btn gh sm"
-                          style={{ padding: "4px 8px", fontSize: "11px", whiteSpace: "nowrap", marginLeft: "8px" }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openFormPreview(l[0], s.id);
-                          }}
+                          style={{ fontSize: "11.5px", flexShrink: 0 }}
+                          onClick={() => openFormPreview(l[0], s.id)}
                         >
-                          Motion Guide 🎬
+                          Form
                         </button>
                       </div>
                     );
                   })}
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
-        <div className="sect">
-          <h2>Calisthenics Workouts</h2>
-          <span className="mut">Click to preview or launch</span>
-        </div>
+      <div className="sect">
+        <h2>Calisthenics Workouts</h2>
+        <span className="mut">Preview routine or start immediately</span>
+      </div>
 
-        <div className="grid g3">
-          {WORKOUTS.filter((w) => w.cat === "calis").map((w) => (
-            <div
-              key={w.id}
-              className="card cl"
-              style={{ borderColor: "#3a2a1d" }}
-              onClick={() => setSelectedWorkout(w)}
-            >
-              <div className="cali-acc">🤸 CALISTHENICS</div>
-              <b style={{ display: "block", fontSize: "17px", marginTop: "6px" }}>{w.n}</b>
-              <div className="mut sm">
-                {w.tag} · ~{w.mins} min
+      <div className="grid g3">
+        {WORKOUTS.filter((w) => w.cat === "calis").map((w) => (
+          <div
+            key={w.id}
+            className="card cl"
+            style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}
+            onClick={() => setSelectedWorkout(w)}
+          >
+            <div>
+              <div className="meta-row" style={{ marginBottom: "8px" }}>
+                <span style={{ color: "var(--acc)" }}>Calisthenics</span>
+                <span className="meta-sep">·</span>
+                <span className={`lv${w.lv}`}>Level {w.lv}</span>
+                <span className="meta-sep">·</span>
+                <span>~{w.mins} min</span>
               </div>
-              <div
-                style={{
-                  marginTop: "12px",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center"
-                }}
-              >
-                <span className={`pill lv${w.lv}`}>{"●".repeat(w.lv)} L{w.lv}</span>
-                <button
-                  className="btn sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startWorkout(w.id);
-                  }}
-                >
-                  Start →
-                </button>
+              <b style={{ display: "block", fontSize: "17px" }}>{w.n}</b>
+              <div className="mut sm" style={{ marginTop: "4px" }}>
+                {w.tag}
               </div>
             </div>
-          ))}
-        </div>
 
-        {/* Routine Detail Modal */}
-        <WorkoutModal
-          workout={selectedWorkout}
-          onClose={() => setSelectedWorkout(null)}
-        />
-
-        {/* Biomechanical Motion Form Modal */}
-        <ExerciseModal
-          exercise={selectedEx}
-          onClose={() => setSelectedEx(null)}
-          onSelectExercise={(ex) => setSelectedEx(ex)}
-        />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn gh sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedWorkout(w);
+                }}
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  startWorkout(w.id);
+                }}
+              >
+                Start →
+              </button>
+            </div>
+          </div>
+        ))}
       </div>
-    </AuthGate>
+
+      <WorkoutModal workout={selectedWorkout} onClose={() => setSelectedWorkout(null)} />
+      <ExerciseModal
+        exercise={selectedEx}
+        onClose={() => setSelectedEx(null)}
+        onSelectExercise={(ex) => setSelectedEx(ex)}
+      />
+    </div>
   );
 }

@@ -1,286 +1,244 @@
 "use client";
 import React, { useState, useRef, useEffect } from "react";
 import { useFitness } from "@/context/FitnessContext";
-import { useAuth } from "@/context/AuthContext";
-import { EXDB, SKILLS, PROGRAMS, WORKOUTS } from "@/data/db";
+import { EXDB, SKILLS } from "@/data/db";
+import { parseRichInline } from "@/lib/fitnessLogic";
 import { haptics } from "@/lib/haptics";
 
-// Deep Domain Knowledge Base for Biomechanics & Calisthenics
 const DOMAIN_KNOWLEDGE = {
-  // 1. Master Skill Trees
   skills: {
-    pullup: `🏋️ **Strict Pull-Up Mastery Roadmap:**
-• **Level 1–3 (The Foundation):** Dead Hang (30–45s) ➔ Active Scapular Pulls (3×8, straight arms) ➔ 5-Second Negative Pull-Ups (jump up, fight gravity for 5s).
-• **Level 4–5 (First Strict Rep):** Light Band-Assisted Pull-Ups ➔ First Dead-Hang Strict Pull-Up (no kip, elbows driving to back pockets).
-• **Level 6–8 (Advanced & Weighted):** 8 Clean Dead-Hang Reps ➔ Chest-to-Bar Pull-Ups ➔ Weighted Pull-Ups (+10kg to +20kg).
-💡 *Coach's Plateau Buster:* Use the **Grease the Groove (GTG)** method: do 50% of your max pull-ups 4–6 times spaced throughout the day. Your central nervous system will skyrocket your rep count!`,
+    pullup: `**Strict Pull-Up Mastery Roadmap:**
+• **Level 1–3 (Foundation):** Dead Hang (30–45s) → Active Scapular Pulls (3×8, straight arms) → 5-Second Negative Pull-Ups.
+• **Level 4–5 (First Strict Rep):** Light Band-Assisted Pull-Ups → First Dead-Hang Strict Pull-Up (no kip, drive elbows toward hips).
+• **Level 6–8 (Advanced & Weighted):** 8 Clean Dead-Hang Reps → Chest-to-Bar Pull-Ups → Weighted Pull-Ups (+10kg to +20kg).
+*Plateau Buster:* Use **Grease the Groove (GTG)** — perform 50% of your max pull-ups 4–6 times spaced through the day.`,
 
-    dip: `💪 **Dip & Upper-Body Pressing Roadmap:**
-• **Foundation:** Bench Dips (feet elevated, 3×12) ➔ Band-Assisted Bar Dips ➔ 5-Second Negative Dips.
-• **Strict Bar Work:** First Strict Parallel Bar Dip (chest angled 15° forward, elbows ~90° at bottom) ➔ 8 Strict Full-Range Dips.
-• **Elite & Ring Progression:** Straight-Bar Dips (clearing the waist) ➔ Gymnastic Ring Dips (turn rings out at the top: RTO) ➔ Weighted Dips (+15kg).
-💡 *Joint Safety Cue:* Never let your shoulders collapse forward into internal rotation at the bottom. Keep your lats engaged and chest proud.`,
+    dip: `**Dip & Upper-Body Pressing Roadmap:**
+• **Foundation:** Bench Dips (3×12) → Assisted Bar Dips → 5-Second Negative Dips.
+• **Strict Bar Work:** First Strict Parallel Bar Dip (chest angled 15° forward, elbows ~90°) → 8 Strict Full-Range Dips.
+• **Elite & Ring Progression:** Straight-Bar Dips → Gymnastic Ring Dips (turn rings out at top) → Weighted Dips (+15kg).
+*Joint Safety Cue:* Keep lats engaged and shoulders depressed away from your ears at the bottom.`,
 
-    muscleup: `⚡ **The Strict Bar Muscle-Up Blueprint:**
-1. **Prerequisite Check:** You need **10+ clean strict pull-ups** and **12+ parallel bar dips** before practicing the transition.
-2. **Pulling Trajectory:** Pull backward in a slight 'C' arc, not straight up. Aim the bar to your lower sternum / upper abdomen!
-3. **The Pivot Point (Turnover):** The moment you reach peak height, aggressively whip your wrists over the top of the bar while leaning your head and chest forward.
-4. **The Lockout:** Push out of the straight-bar dip to full arm extension.
-💡 *Drill to Master:* Jumping muscle-up transitions on a low bar and explosive chest-to-bar pull-ups.`,
+    muscleup: `**Strict Bar Muscle-Up Blueprint:**
+1. **Prerequisite Check:** Build **10+ strict pull-ups** and **12+ parallel bar dips** before drilling the turnover.
+2. **Pulling Trajectory:** Pull in a slight 'C' arc around the bar toward your lower sternum, not straight vertically.
+3. **The Turnover:** At peak pull height, aggressively rotate your wrists over the bar while leaning your chest forward.
+4. **The Lockout:** Press smoothly out of the straight-bar dip to full extension.
+*Top Drill:* Jumping transitions on a low bar and explosive chest-to-bar pulls.`,
 
-    handstand: `🤸 **Freestanding Handstand Biomechanics:**
-1. **Spider-Fingers:** Never keep hands flat. Spread fingers wide, clamp the floor with your fingertips to pull back if you over-balance, and press your palm heel if you under-balance.
-2. **Elevated Scapulae:** Push the floor away until your shoulders are hugging your ears. This locks the skeletal stack.
-3. **Locked Hollow Alignment:** Squeeze your glutes, lock your knees, point your toes, and knit your ribs in. A banana back leaks balance!
-4. **Progression:** Wall Walks ➔ Chest-to-Wall Hold (45s) ➔ Toe Taps off Wall ➔ Freestanding Kick-ups.`,
+    handstand: `**Freestanding Handstand Biomechanics:**
+1. **Spider-Fingers:** Spread fingers wide and press fingertips into the floor to catch over-balance; press palm heel for under-balance.
+2. **Elevated Scapulae:** Push tall through the floor so shoulders hug your ears.
+3. **Hollow Alignment:** Squeeze glutes, lock knees, and tuck ribs in to avoid a banana back.
+4. **Progression:** Wall Walks → Chest-to-Wall Hold (45s) → Wall Toe Taps → Freestanding Kick-Ups.`,
 
-    planche: `🔥 **Planche Biomechanics (The Ultimate Push):**
-1. **Scapular Protraction & Depression:** Push the floor down and dome your upper back like a turtle shell. Keep shoulders depressed away from ears.
-2. **Lean Angle:** The centre of mass must shift over your hands. As your legs leave the ground, your shoulders lean forward significantly.
-3. **Biceps & Wrist Load:** Tendons adapt 3–5x slower than muscle. Condition wrists with loaded rocks daily.
-4. **Ladder:** Frog Stand (30s) ➔ Tuck Planche (15s) ➔ Advanced Tuck (flat back, 12s) ➔ Straddle Planche ➔ Full Planche.`,
+    planche: `**Planche Biomechanics:**
+1. **Scapular Protraction & Depression:** Push the floor away and dome your upper back while keeping shoulders down.
+2. **Forward Lean:** Shift your center of mass ahead of your wrists so shoulders stack over the balance point.
+3. **Tendon Timeline:** Condition wrists and straight-arm biceps tendons conservatively — connective tissue adapts slower than muscle.
+4. **Ladder:** Frog Stand (30s) → Tuck Planche (15s) → Advanced Tuck (12s) → Straddle → Full Planche.`,
 
-    frontlever: `🚩 **Front Lever Biomechanics (Straight-Arm Pull):**
-1. **Lat Pulldown Torque:** Think of driving the bar down to your thighs with locked straight elbows.
-2. **Retraction + Depression:** Squeeze shoulder blades down and back while keeping core rigid.
-3. **Posterior Pelvic Tilt:** Squeeze glutes and tuck hips to eliminate lower-back arch.
-4. **Ladder:** Tuck Front Lever (20s) ➔ Advanced Tuck (15s) ➔ Single-Leg FL (10s/side) ➔ Straddle FL ➔ Full Front Lever (8s+).`,
+    frontlever: `**Front Lever Biomechanics:**
+1. **Lat Pulldown Torque:** Drive the bar downward toward your hips with locked straight arms.
+2. **Active Depression:** Pull shoulder blades down and slightly back while bracing your ribcage.
+3. **Posterior Pelvic Tilt:** Squeeze glutes hard so hips stay level with shoulders.
+4. **Ladder:** Tuck FL (20s) → Advanced Tuck (15s) → Single-Leg (10s/side) → Straddle → Full Front Lever.`,
 
-    pistol: `🦵 **Pistol Squat Mastery:**
-1. **Ankle Dorsiflexion:** If your heel lifts off the floor, your calf/ankle mobility is the bottleneck. Elevate your heel on a small 1-inch plate while building mobility.
-2. **Counterbalance:** Reach both arms straight forward to keep your center of gravity over the mid-foot.
-3. **Ladder:** Deep Bodyweight Squats (25 reps) ➔ Bulgarian Split Squats (3×10) ➔ Box Pistol Squats (sit to bench) ➔ Full Floor Pistol Squat.`,
+    pistol: `**Pistol Squat Mastery:**
+1. **Ankle Mobility:** If your heel lifts, elevate it on a small wedge/book while building ankle dorsiflexion.
+2. **Counterbalance:** Reach both arms forward to keep your center of gravity over mid-foot.
+3. **Ladder:** Deep Squats (25 reps) → Bulgarian Split Squats (3×10) → Box Pistols → Full Floor Pistol Squat.`,
 
-    nordic: `🛡️ **Nordic Hamstring Curl Protocol:**
-1. **Knee & ACL Bulletproofing:** The Nordic is the #1 movement for eccentric hamstring strength and knee resilience.
-2. **Hips Locked Straight:** Squeeze your glutes throughout the entire descent. Do not hinge at the hips!
-3. **5-Second Rule:** Resist gravity for a strict 5-second descent before catching yourself with your hands. Push off lightly to return.`,
+    nordic: `**Nordic Hamstring Curl Protocol:**
+1. **Knee & Hamstring Resilience:** Eccentric knee-flexion overload is one of the strongest hamstring builders available.
+2. **Hips Locked Straight:** Squeeze glutes the entire descent — avoid hinging at the hips.
+3. **5-Second Rule:** Lower slowly for 5 seconds, catch softly with hands, and push lightly back up.`,
 
-    lsit: `🪑 **L-Sit & V-Sit Core Compression:**
-1. **Scapular Depression:** Push down through your hands/parallettes so your torso floats high between your shoulders.
-2. **Quad & Hip Flexor Lock:** Squeeze your quads rock-hard to keep knees completely straight.
-3. **Progression:** Foot-Supported L-Sit ➔ Tuck L-Sit (20s) ➔ One-Leg Extended (15s/side) ➔ Full L-Sit (15s–30s) ➔ V-Sit.`
+    lsit: `**L-Sit & V-Sit Core Compression:**
+1. **Scapular Depression:** Push down hard through hands or parallettes so your torso lifts high.
+2. **Quad Lock:** Contract quads tightly to keep knees 100% straight.
+3. **Ladder:** Foot-Supported (30s) → Tuck L-Sit (20s) → One-Leg Extended (15s/side) → Full L-Sit (15–30s) → V-Sit.`
   },
 
-  // 2. Injury Prevention & Joint Prehab
   injuries: {
-    wrist: `🩹 **Wrist Pain in Handstands & Push-Ups:**
-• **Immediate Fix:** Train on **parallettes or push-up bars**. A neutral wrist grip immediately eliminates 90° extension joint compression!
-• **Finger Weight Distribution:** Spread fingers wide and claw the ground with your fingertips ("spider fingers") so pressure isn't concentrated on the carpal tunnel.
-• **Pre-Session Routine:** 30s wrist extension rocks, 30s wrist flexion rocks, and 15 finger-pulse push-ups on knees before every workout.`,
+    wrist: `**Wrist Pain in Handstands & Push-Ups:**
+• **Immediate Fix:** Switch to **parallettes or push-up handles** so wrists stay neutral instead of 90° extended.
+• **Load Distribution:** Spread fingers wide and press into fingertips rather than dumping weight onto the heel of the palm.
+• **Pre-Session Prep:** 30s wrist rocks (extension & flexion) plus 15 gentle finger pulses before every floor session.`,
 
-    elbow: `💪 **Elbow Tendon Pain (Golfer's / Tennis Elbow):**
-• **Medial Pain (Inner Elbow):** Usually caused by excessive chin-up volume or tight wrist flexors. Switch from straight bar to **gymnastic rings** to allow free joint rotation during pulls!
-• **Lateral Pain (Outer Elbow):** Strained from straight-arm planche/handstand work. Perform light eccentric wrist extensions and reverse curls (3×20).
-• **Golden Rule:** Cut volume by 50% for 10 days at the first sign of ache. Tendons do not heal if you continue to train through sharp pain.`,
+    elbow: `**Elbow Tendon Ache (Golfer's / Tennis Elbow):**
+• **Inner Elbow (Medial):** Often triggered by heavy straight-bar chin-up volume. Use **gymnastic rings** or neutral grip to reduce torque.
+• **Outer Elbow (Lateral):** Common with sudden straight-arm planche volume. Add light eccentric wrist extensions (3×15).
+• **Golden Rule:** Cut aggravating volume by 50% for 10 days early rather than training through sharp pain.`,
 
-    shoulder: `🛡️ **Shoulder Impingement & Popping on Dips/Pulls:**
-• **On Dips:** Stop dipping lower than 90° if you feel anterior shoulder pinch. Keep your elbows tucked at ~45° and maintain a slight forward chest lean.
-• **On Pull-Ups:** Never drop into a limp dead hang at the bottom. Keep your rotator cuff and scapulae slightly engaged (active hang).
-• **Daily Prehab:** 20 reps of shoulder dislocates with a broomstick or resistance band, plus 15 face-pulls or band pull-aparts.`,
+    shoulder: `**Shoulder Pinch on Dips or Pull-Ups:**
+• **On Dips:** Stop at 90° elbow bend, keep elbows tracked at ~45°, and maintain a slight forward torso lean.
+• **On Pull-Ups:** Avoid collapsing into a passive shrug at the bottom — stay in an active scapular hang.
+• **Prehab:** 20 stick/band shoulder dislocates + 15 band pull-aparts before upper sessions.`,
 
-    back: `🧘 **Lower Back Tightness on Core Work:**
-• **Hollow Body / Leg Raises:** If your lower back arches off the floor, your deep transverse abdominis is failing and your hip flexors are yanking on your lumbar spine.
-• **Correction:** Regress to knee tucks or bend your knees until you can press your lower back completely flat against the mat without space for a piece of paper.`
+    back: `**Lower Back Tightness on Core Work:**
+• **Hollow Body / Leg Raises:** Arching means your hip flexors have taken over from your deep core.
+• **Correction:** Bend knees or regress to tuck holds until your lower back stays pressed firmly into the floor.`
   },
 
-  // 3. Nutrition, Recovery & Body Composition
   nutrition: {
-    protein: `🥩 **Athlete Protein Formula:**
-• Target **1.6 to 2.2 grams per kg of bodyweight** daily (e.g. 75kg athlete = 120g to 165g protein).
-• Spread intake over 3–4 meals with 30–40g per meal to trigger muscle protein synthesis (MPS).
-• Best whole sources: Eggs, chicken breast, lean beef, salmon, Greek yogurt, lentils, whey.`,
+    protein: `**Athlete Protein Formula:**
+• Target **1.6–2.2 g per kg of bodyweight** daily (for a 75kg athlete, that's 120–165g protein).
+• Split across 3–4 meals (30–45g each) for steady recovery.
+• Check the **Fuel** tab to calculate your exact personal calorie, macro, and hydration targets.`,
 
-    relativeStrength: `⚖️ **Relative Strength & Body Fat for Calisthenics:**
-• In calisthenics, **your body is the barbell**. Every extra 2–3kg of non-functional body fat exponentially increases the torque required on Planche, Front Lever, and Muscle-Ups.
-• An ideal body fat range for calisthenics performance is **10%–14% for men** and **18%–22% for women**.
-• To cut without losing strength: Maintain high protein, keep lifting heavy with low volume, and maintain a modest 300–400 kcal deficit.`,
+    relativeStrength: `**Relative Strength & Body Composition:**
+• In calisthenics, **your body is the resistance**. Staying lean improves strength-to-weight ratio on every static and explosive skill.
+• For recomposition, eat at maintenance with high protein; for a cut, use a modest **−300 to −400 kcal deficit** so strength stays high.`,
 
-    hydration: `💧 **Hydration & Tendon Performance:**
-• Target **35 ml per kg bodyweight** daily plus 500ml per hour of heavy sweating.
-• Fascia and tendon sheaths require optimal cellular hydration to glide without inflammatory friction. If you're dehydrated, grip strength drops by up to 15%!`,
+    hydration: `**Hydration & Tendon Performance:**
+• Target **35 ml per kg bodyweight** daily plus 400–500 ml for sweaty sessions.
+• Even mild dehydration noticeably reduces grip endurance and handstand focus.`,
 
-    prepost: `🍎 **Pre- & Post-Training Fueling Strategy:**
-• **60–90 Mins Pre-Workout:** Fast-digesting complex carbs (oatmeal + banana or rice cake with honey) + 200mg caffeine if needed.
-• **Post-Workout (Within 2 Hours):** High-protein meal with complex carbs (e.g., chicken/salmon with jasmine rice or sweet potatoes) to refill muscle glycogen and start tissue repair.`
+    prepost: `**Pre- & Post-Training Fueling:**
+• **60–90 Min Before:** Easy-to-digest carbs (oats + banana or rice + honey) and water.
+• **Within 2 Hours After:** 35–45g lean protein + complex carbs (rice, potatoes, fruit) to refill glycogen and repair muscle.`
   },
 
-  // 4. Programming, Rest & Methodologies
   programming: {
-    rest: `⏱️ **Optimal Rest Intervals by Goal:**
-• **High-Skill / CNS Max (Planche, Muscle-Up, HSPU, Weighted PRs):** Rest **2.5 to 3.5 minutes**. The nervous system needs full recovery to fire maximum motor units with perfect form.
-• **Strength & Hypertrophy (Push-Ups, Dips, Pull-Ups, Squats):** Rest **60 to 90 seconds**.
-• **Core Isometrics (Plank, Hollow Body, L-Sit):** Rest **30 to 45 seconds**.
-• **HIIT / Tabata Conditioning:** Rest **15 to 30 seconds**.`,
+    rest: `**Optimal Rest Intervals by Goal:**
+• **High-Skill / Max Strength (Muscle-Up, Planche, HSPU):** Rest **2.5–3.5 minutes** for full nervous-system recovery.
+• **Hypertrophy & Volume (Push-Ups, Dips, Pull-Ups, Squats):** Rest **60–90 seconds**.
+• **Core Isometrics (Plank, Hollow Body, L-Sit):** Rest **30–45 seconds**.
+• **HIIT / Conditioning:** Rest **15–30 seconds**.`,
 
-    split: `📋 **Recommended Weekly Training Splits:**
-• **3 Days / Week (Best for Beginners & Busy Athletes):** Full Body Mon / Wed / Fri.
-• **4 Days / Week (Intermediate Hypertrophy & Skill):** Upper / Lower Split (Mon: Upper, Tue: Lower, Thu: Upper, Fri: Lower).
-• **5–6 Days / Week (Advanced Calisthenics & Hybrid):** Push / Pull / Legs rotation with 1 dedicated skill/mobility day.
-💡 *Tip:* Check the **Programs** tab in FORGE for our structured 4–6 week roadmaps (**Foundation 30**, **Strength Builder**, and **Hybrid Athlete**)!`,
+    split: `**Recommended Weekly Splits:**
+• **3 Days / Week:** Full Body (Mon / Wed / Fri) — ideal for beginners and busy schedules.
+• **4 Days / Week:** Upper / Lower split — great for hypertrophy plus skill practice.
+• **5–6 Days / Week:** Push / Pull / Legs with a dedicated mobility & skill day.
+*Tip:* Explore **Foundation 30**, **Strength Builder**, and **Hybrid Athlete** on the **Programs** page.`,
 
-    overload: `📈 **Progressive Overload in Calisthenics (Without Weights):**
-You don't need heavy iron to progressively overload your muscles:
-1. **Manipulate the Lever Arm:** Tucked ➔ Advanced Tuck ➔ Straddle ➔ Full body (changes the physics torque).
-2. **Tempo Control:** 3-to-4 second eccentric negatives double your time under tension.
-3. **Elevate or Incline:** Elevate feet on push-ups or rows to shift load onto upper fibers.
-4. **Density:** Complete the same volume in less overall time.`
+    overload: `**Progressive Overload Without Heavy Weights:**
+1. **Change Leverage:** Tuck → Advanced Tuck → Straddle → Full body.
+2. **Slow Tempo:** 3–4 second negatives dramatically increase mechanical tension.
+3. **Elevate Feet:** Shift more bodyweight onto shoulders, upper chest, or upper back.
+4. **Pause Reps:** Add a strict 1–2 second dead-stop at the hardest point of each rep.`
   }
 };
 
+function FormattedMessage({ text }) {
+  const lines = text.split("\n");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+      {lines.map((line, i) => {
+        const tokens = parseRichInline(line);
+        return (
+          <div key={i}>
+            {tokens.map((tok, j) => {
+              if (tok.type === "bold") return <strong key={j} style={{ color: "var(--tx)", fontWeight: 700 }}>{tok.value}</strong>;
+              if (tok.type === "italic") return <em key={j} style={{ color: "var(--acc2)", fontStyle: "italic" }}>{tok.value}</em>;
+              return <React.Fragment key={j}>{tok.value}</React.Fragment>;
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function CoachAssistant() {
-  const { startWorkout, customRoutines, showToast } = useFitness();
-  const { user, openAuthModal } = useAuth();
+  const { activeSession } = useFitness();
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       sender: "coach",
-      text: "👋 Greetings Athlete! I'm Coach FORGE. I have full knowledge of all 42 exercises, 8 mastery trees, programs, nutrition rules, and joint biomechanics. What are we working on today?"
+      text: `Welcome. I'm **Coach FORGE** — ask me about any of the **${EXDB.length} exercises**, **${SKILLS.length} skill trees**, joint prehab, nutrition targets, or training splits.`
     }
   ]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const messagesEndRef = useRef(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const latestMsgRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) {
-      scrollToBottom();
+      latestMsgRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [messages, isOpen]);
 
+  // Hide floating assistant while guided WorkoutPlayer is running
+  if (activeSession) return null;
+
   const quickChips = [
-    { label: "⚡ First Muscle-Up", query: "How do I unlock my first strict muscle-up?" },
-    { label: "🤸 Planche Biomechanics", query: "How to progress to a full planche?" },
-    { label: "🚩 Front Lever Cues", query: "What are the key cues for front lever?" },
-    { label: "🩹 Wrist Pain Fix", query: "How do I stop wrist pain in handstands and pushups?" },
-    { label: "💪 Elbow Tendon Pain", query: "How do I fix elbow pain from pullups and dips?" },
-    { label: "🥩 Protein & Nutrition", query: "How much protein and what should I eat for calisthenics?" },
-    { label: "⏱️ Rest Periods", query: "What are the optimal rest intervals for calisthenics?" },
-    { label: "🔥 20-Min Fast Routine", query: "Give me a quick 20 minute calisthenics workout" },
-    { label: "🛡️ Nordic Hamstring Curls", query: "How do I master Nordic hamstring curls?" }
+    { label: "First Muscle-Up", query: "How do I unlock my first strict muscle-up?" },
+    { label: "Planche Cues", query: "How to progress to a full planche?" },
+    { label: "Front Lever", query: "What are the key cues for front lever?" },
+    { label: "Wrist Pain Fix", query: "How do I stop wrist pain in handstands and pushups?" },
+    { label: "Elbow Tendon Pain", query: "How do I fix elbow pain from pullups and dips?" },
+    { label: "Protein & Fuel", query: "How much protein should I eat for calisthenics?" },
+    { label: "Rest Periods", query: "What are optimal rest intervals?" },
+    { label: "20-Min Routine", query: "Give me a quick 20 minute calisthenics workout" }
   ];
 
   const generateCoachResponse = (userQuery) => {
     const q = userQuery.toLowerCase().trim();
 
-    // 1. Skill Trees
     if (q.includes("muscle up") || q.includes("muscle-up") || q.includes("muscleup") || q.includes("bar mu")) {
       return DOMAIN_KNOWLEDGE.skills.muscleup;
     }
-    if (q.includes("planche") || q.includes("frog stand")) {
-      return DOMAIN_KNOWLEDGE.skills.planche;
-    }
-    if (q.includes("front lever") || q.includes("frontlever") || q.includes("flev")) {
-      return DOMAIN_KNOWLEDGE.skills.frontlever;
-    }
-    if (q.includes("handstand") || q.includes("hstand") || q.includes("hand stand") || q.includes("hspu")) {
-      return DOMAIN_KNOWLEDGE.skills.handstand;
-    }
-    if (q.includes("pullup") || q.includes("pull up") || q.includes("pull-up") || q.includes("chinup") || q.includes("chin up")) {
-      return DOMAIN_KNOWLEDGE.skills.pullup;
-    }
-    if (q.includes("dip") || q.includes("dips") || q.includes("ring dip")) {
-      return DOMAIN_KNOWLEDGE.skills.dip;
-    }
-    if (q.includes("pistol") || q.includes("single leg squat")) {
-      return DOMAIN_KNOWLEDGE.skills.pistol;
-    }
-    if (q.includes("nordic") || q.includes("hamstring curl")) {
-      return DOMAIN_KNOWLEDGE.skills.nordic;
-    }
-    if (q.includes("l-sit") || q.includes("lsit") || q.includes("l sit") || q.includes("v-sit") || q.includes("vsit")) {
-      return DOMAIN_KNOWLEDGE.skills.lsit;
-    }
+    if (q.includes("planche") || q.includes("frog stand")) return DOMAIN_KNOWLEDGE.skills.planche;
+    if (q.includes("front lever") || q.includes("frontlever") || q.includes("flev")) return DOMAIN_KNOWLEDGE.skills.frontlever;
+    if (q.includes("handstand") || q.includes("hstand") || q.includes("hand stand") || q.includes("hspu")) return DOMAIN_KNOWLEDGE.skills.handstand;
+    if (q.includes("pullup") || q.includes("pull up") || q.includes("pull-up") || q.includes("chinup") || q.includes("chin up")) return DOMAIN_KNOWLEDGE.skills.pullup;
+    if (q.includes("dip") || q.includes("dips") || q.includes("ring dip")) return DOMAIN_KNOWLEDGE.skills.dip;
+    if (q.includes("pistol") || q.includes("single leg squat")) return DOMAIN_KNOWLEDGE.skills.pistol;
+    if (q.includes("nordic") || q.includes("hamstring curl")) return DOMAIN_KNOWLEDGE.skills.nordic;
+    if (q.includes("l-sit") || q.includes("lsit") || q.includes("l sit") || q.includes("v-sit") || q.includes("vsit")) return DOMAIN_KNOWLEDGE.skills.lsit;
 
-    // 2. Injuries & Joint Health
-    if (q.includes("wrist") || q.includes("carpal")) {
-      return DOMAIN_KNOWLEDGE.injuries.wrist;
-    }
-    if (q.includes("elbow") || q.includes("golfer") || q.includes("tennis elbow") || q.includes("tendonitis") || q.includes("tendinopathy")) {
-      return DOMAIN_KNOWLEDGE.injuries.elbow;
-    }
-    if (q.includes("shoulder") || q.includes("rotator") || q.includes("impingement") || q.includes("popping")) {
-      return DOMAIN_KNOWLEDGE.injuries.shoulder;
-    }
-    if (q.includes("back pain") || q.includes("lower back") || q.includes("spine")) {
-      return DOMAIN_KNOWLEDGE.injuries.back;
-    }
+    if (q.includes("wrist") || q.includes("carpal")) return DOMAIN_KNOWLEDGE.injuries.wrist;
+    if (q.includes("elbow") || q.includes("golfer") || q.includes("tennis elbow") || q.includes("tendon")) return DOMAIN_KNOWLEDGE.injuries.elbow;
+    if (q.includes("shoulder") || q.includes("rotator") || q.includes("impingement")) return DOMAIN_KNOWLEDGE.injuries.shoulder;
+    if (q.includes("back pain") || q.includes("lower back") || q.includes("spine")) return DOMAIN_KNOWLEDGE.injuries.back;
 
-    // 3. Nutrition & Recovery
-    if (q.includes("protein") || q.includes("shake") || q.includes("chicken") || q.includes("meat")) {
-      return DOMAIN_KNOWLEDGE.nutrition.protein;
-    }
-    if (q.includes("fat") || q.includes("weight loss") || q.includes("cut") || q.includes("bulk") || q.includes("lean") || q.includes("relative strength")) {
-      return DOMAIN_KNOWLEDGE.nutrition.relativeStrength;
-    }
-    if (q.includes("water") || q.includes("hydration") || q.includes("drink")) {
-      return DOMAIN_KNOWLEDGE.nutrition.hydration;
-    }
-    if (q.includes("food") || q.includes("eat") || q.includes("diet") || q.includes("meal") || q.includes("pre workout") || q.includes("post workout")) {
-      return DOMAIN_KNOWLEDGE.nutrition.prepost;
-    }
+    if (q.includes("protein") || q.includes("shake") || q.includes("chicken")) return DOMAIN_KNOWLEDGE.nutrition.protein;
+    if (q.includes("fat") || q.includes("weight loss") || q.includes("cut") || q.includes("bulk") || q.includes("lean")) return DOMAIN_KNOWLEDGE.nutrition.relativeStrength;
+    if (q.includes("water") || q.includes("hydration") || q.includes("drink")) return DOMAIN_KNOWLEDGE.nutrition.hydration;
+    if (q.includes("food") || q.includes("eat") || q.includes("diet") || q.includes("meal")) return DOMAIN_KNOWLEDGE.nutrition.prepost;
 
-    // 4. Programming, Rest, Splits
-    if (q.includes("rest") || q.includes("interval") || q.includes("break between sets")) {
-      return DOMAIN_KNOWLEDGE.programming.rest;
-    }
-    if (q.includes("split") || q.includes("program") || q.includes("how many days") || q.includes("routine recommendation")) {
-      return DOMAIN_KNOWLEDGE.programming.split;
-    }
-    if (q.includes("overload") || q.includes("harder") || q.includes("progress without weights") || q.includes("plateau")) {
-      return DOMAIN_KNOWLEDGE.programming.overload;
-    }
+    if (q.includes("rest") || q.includes("interval") || q.includes("break")) return DOMAIN_KNOWLEDGE.programming.rest;
+    if (q.includes("split") || q.includes("program") || q.includes("how many days")) return DOMAIN_KNOWLEDGE.programming.split;
+    if (q.includes("overload") || q.includes("harder") || q.includes("plateau")) return DOMAIN_KNOWLEDGE.programming.overload;
     if (q.includes("20") || q.includes("quick workout") || q.includes("fast routine") || q.includes("short workout")) {
-      return `🔥 **Coach FORGE 20-Minute Calisthenics Burner:**
+      return `**20-Minute Full-Body Calisthenics Session:**
 1. **Push-Ups:** 4 sets × 12–15 reps (60s rest)
 2. **Australian Rows:** 4 sets × 10–12 reps (60s rest)
-3. **Bulgarian Split Squats:** 3 sets × 10/side (45s rest)
+3. **Bulgarian Split Squats:** 3 sets × 10 / side (45s rest)
 4. **Hollow Body Hold:** 3 sets × 30s (30s rest)
-💡 *Tip:* You can also open the **Programs** page and use the **+ Build Custom Routine** tool to customize this exact split with your preferred sets and rest times!`;
+*Tip:* Build and launch this exact split inside **Programs → Build Custom Routine**.`;
     }
 
-    // 5. Dynamic match against EXDB (all 42 exercises)
     const matchedEx = EXDB.find(
       (e) => q.includes(e.n.toLowerCase()) || q.includes(e.id) || e.ms.toLowerCase().includes(q)
     );
 
     if (matchedEx) {
-      return `💪 **Exercise Biomechanics: ${matchedEx.n}**
+      return `**Exercise Breakdown: ${matchedEx.n}**
 • **Target Muscles:** ${matchedEx.ms}
-• **Equipment Needed:** ${matchedEx.eq}
-• **Coaching Cues:**
-${matchedEx.cu.map((c) => `  ✓ ${c}`).join("\n")}
-• **Common Biomechanical Faults:**
-${matchedEx.bd.map((b) => `  ✖ ${b}`).join("\n")}
-• **Regression (Easier):** ${matchedEx.reg}
-• **Progression (Harder):** ${matchedEx.prog}
-💡 *In-App Tip:* You can watch the full slow-motion video breakdown of ${matchedEx.n} in the **Library** tab!`;
+• **Equipment:** ${matchedEx.eq}
+• **Key Cues:** ${matchedEx.cu.join(" · ")}
+• **Avoid:** ${matchedEx.bd.join(" · ")}
+• **Easier / Harder:** ${matchedEx.reg} → ${matchedEx.prog}
+*Open the **Library** tab to watch the slow-motion breakdown of ${matchedEx.n}.*`;
     }
 
-    // 6. Generic Calisthenics Principle
-    return `🎯 **Coach FORGE Core Training Principles:**
-1. **Form Over Ego:** In calisthenics, half-reps build zero functional strength and stress connective tissue. Always insist on full lockouts and strict negatives.
-2. **Tendon Timeline:** Muscle tissue adapts in weeks; tendons and ligaments take months. When training straight-arm skills (Planche, Front Lever), progress conservatively.
-3. **Daily Consistency:** 20–30 minutes done consistently 4 days a week destroys 2-hour marathon sessions done erratically.
-*Try asking about specific movements like Muscle-Ups, Planche, Handstands, Dips, Pull-Ups, Wrist Pain, or Protein Targets!*`;
+    return `**Core Calisthenics Principles:**
+1. **Form Over Ego:** Full lockouts and strict 3-second negatives build far more strength than rushed half-reps.
+2. **Respect Tendon Timelines:** Straight-arm skills (Planche, Front Lever) load connective tissue heavily — increase volume slowly.
+3. **Consistency Wins:** Three to four focused 30-minute sessions weekly outperform occasional marathon workouts.
+*Try asking about Muscle-Ups, Planche, Handstands, Wrist Pain, Rest Intervals, or Protein Targets.*`;
   };
 
   const handleSend = (textToSend = null) => {
-    if (!user) {
-      openAuthModal("Sign in or create a free account to consult Coach on form, biomechanics, and workout splits.", "signup");
-      return;
-    }
     const query = textToSend || input;
     if (!query.trim()) return;
 
     haptics.light();
-    const userMsg = { sender: "user", text: query };
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [...prev, { sender: "user", text: query }]);
     setInput("");
     setIsTyping(true);
 
@@ -289,159 +247,110 @@ ${matchedEx.bd.map((b) => `  ✖ ${b}`).join("\n")}
       setMessages((prev) => [...prev, { sender: "coach", text: response }]);
       setIsTyping(false);
       haptics.medium();
-    }, 450);
+    }, 280);
   };
 
   return (
     <>
       {/* Floating Trigger Button */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: "78px", // Clean clearance above mobile bottom tabs
-          right: "18px",
-          zIndex: 990,
-          display: "flex",
-          alignItems: "center"
-        }}
-      >
+      <div className="coach-fab-wrap">
         <button
+          type="button"
+          className="coach-fab-btn"
           onClick={() => {
             haptics.light();
-            if (!user) {
-              openAuthModal("Sign in or create a free account to consult Coach on form, biomechanics, and workout splits.", "signup");
-              return;
-            }
             setIsOpen(!isOpen);
           }}
-          style={{
-            background: "linear-gradient(135deg, #ff6b2c 0%, #ff8a43 100%)",
-            color: "#000",
-            border: "2px solid rgba(255, 255, 255, 0.2)",
-            borderRadius: "99px",
-            padding: "10px 16px",
-            fontWeight: "900",
-            fontSize: "13px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            boxShadow: "0 8px 28px rgba(255, 107, 44, 0.45)",
-            cursor: "pointer",
-            transition: "transform 0.15s ease",
-            transform: isOpen ? "scale(0.95)" : "scale(1)"
-          }}
-          title="Ask Coach FORGE"
+          aria-expanded={isOpen}
+          aria-label={isOpen ? "Close Coach FORGE assistant" : "Open Coach FORGE assistant"}
         >
-          <span style={{ fontSize: "16px" }}>🥋</span>
-          <span style={{ letterSpacing: "0.04em" }}>Ask Coach</span>
-          <span
-            style={{
-              width: "8px",
-              height: "8px",
-              borderRadius: "50%",
-              background: "#000",
-              animation: "pulse 2s infinite"
-            }}
-          />
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {isOpen ? (
+              <path d="M18 6 6 18M6 6l12 12" />
+            ) : (
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            )}
+          </svg>
+          <span className="coach-fab-label">{isOpen ? "Close Coach" : "Ask Coach"}</span>
         </button>
       </div>
 
-      {/* Floating Coach Chat Drawer */}
+      {/* Floating Coach Drawer */}
       {isOpen && (
         <div
-          style={{
-            position: "fixed",
-            bottom: "136px",
-            right: "18px",
-            width: "calc(100vw - 36px)",
-            maxWidth: "410px",
-            height: "540px",
-            maxHeight: "75vh",
-            background: "linear-gradient(180deg, #181d24 0%, #0d1013 100%)",
-            border: "1px solid var(--ln)",
-            borderRadius: "18px",
-            boxShadow: "0 20px 60px rgba(0, 0, 0, 0.85), 0 0 30px rgba(255, 107, 44, 0.2)",
-            zIndex: 991,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden"
-          }}
+          role="dialog"
+          aria-label="Coach FORGE Q&A"
+          className="coach-panel"
         >
           {/* Header */}
           <div
             style={{
-              padding: "14px 16px",
-              background: "rgba(11, 13, 16, 0.94)",
+              padding: "12px 16px",
+              background: "var(--p2)",
               borderBottom: "1px solid var(--ln)",
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "center"
+              alignItems: "center",
+              flexShrink: 0
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <div
-                style={{
-                  width: "36px",
-                  height: "36px",
-                  borderRadius: "50%",
-                  background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: "18px",
-                  boxShadow: "0 0 12px rgba(255, 107, 44, 0.4)"
-                }}
-              >
-                🥋
-              </div>
-              <div>
-                <b style={{ fontSize: "14.5px", display: "block", lineHeight: "1.2" }}>Coach FORGE</b>
-                <span className="cali-acc" style={{ fontSize: "9.5px", letterSpacing: "0.15em" }}>
-                  BIOMECHANICS & SPORTS SCIENCE
-                </span>
-              </div>
+            <div>
+              <b style={{ fontSize: "14.5px", display: "block", lineHeight: 1.2 }}>Coach FORGE</b>
+              <span className="mut" style={{ fontSize: "11.5px" }}>
+                Biomechanics, prehab & programming guide
+              </span>
             </div>
 
             <button
+              type="button"
               className="xbtn"
-              onClick={() => {
-                haptics.light();
-                setIsOpen(false);
-              }}
-              style={{ padding: "4px", fontSize: "14px" }}
+              onClick={() => setIsOpen(false)}
+              aria-label="Close Coach FORGE"
             >
               ✕
             </button>
           </div>
 
-          {/* Messages Scroll Area */}
+          {/* Messages */}
           <div
             style={{
               flex: 1,
+              minHeight: 0,
               overflowY: "auto",
               padding: "14px",
               display: "flex",
               flexDirection: "column",
-              gap: "12px"
+              gap: "10px"
             }}
           >
             {messages.map((m, idx) => (
               <div
                 key={idx}
+                ref={idx === messages.length - 1 ? latestMsgRef : null}
                 style={{
                   alignSelf: m.sender === "user" ? "flex-end" : "flex-start",
-                  maxWidth: "88%",
-                  background: m.sender === "user" ? "var(--acc)" : "rgba(255, 255, 255, 0.05)",
-                  color: m.sender === "user" ? "#000" : "var(--tx)",
-                  padding: "11px 14px",
-                  borderRadius: m.sender === "user" ? "14px 14px 2px 14px" : "14px 14px 14px 2px",
-                  fontSize: "12.5px",
-                  lineHeight: "1.5",
-                  whiteSpace: "pre-wrap",
+                  maxWidth: "90%",
+                  background: m.sender === "user" ? "var(--acc)" : "var(--p2)",
+                  color: m.sender === "user" ? "#090b0e" : "var(--tx)",
+                  padding: "10px 13px",
+                  borderRadius: m.sender === "user" ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
+                  fontSize: "13px",
+                  lineHeight: 1.5,
+                  fontWeight: m.sender === "user" ? 600 : 400,
                   border: m.sender === "user" ? "none" : "1px solid var(--ln)"
                 }}
               >
-                {m.text}
+                {m.sender === "user" ? m.text : <FormattedMessage text={m.text} />}
               </div>
             ))}
 
@@ -449,27 +358,25 @@ ${matchedEx.bd.map((b) => `  ✖ ${b}`).join("\n")}
               <div
                 style={{
                   alignSelf: "flex-start",
-                  background: "rgba(255, 255, 255, 0.05)",
+                  background: "var(--p2)",
                   padding: "8px 12px",
-                  borderRadius: "14px",
-                  fontSize: "11px",
+                  borderRadius: "12px",
+                  fontSize: "12px",
                   color: "var(--mut)"
                 }}
               >
-                Coach is analyzing biomechanics...
+                Thinking...
               </div>
             )}
-            <div ref={messagesEndRef} />
           </div>
 
           {/* Quick Prompt Chips */}
           <div
             style={{
               padding: "8px 12px",
-              background: "rgba(0, 0, 0, 0.25)",
-              borderTop: "1px solid rgba(255, 255, 255, 0.05)",
+              background: "var(--bg)",
+              borderTop: "1px solid var(--ln)",
               overflowX: "auto",
-              whiteSpace: "nowrap",
               display: "flex",
               gap: "6px"
             }}
@@ -477,14 +384,13 @@ ${matchedEx.bd.map((b) => `  ✖ ${b}`).join("\n")}
             {quickChips.map((chip, idx) => (
               <button
                 key={idx}
+                type="button"
                 className="chip"
                 style={{
-                  fontSize: "10.5px",
-                  padding: "4px 9px",
-                  cursor: "pointer",
-                  border: "1px solid rgba(255, 107, 44, 0.3)",
-                  background: "rgba(255, 107, 44, 0.08)",
-                  color: "var(--tx)"
+                  fontSize: "11.5px",
+                  padding: "6px 10px",
+                  color: "var(--tx)",
+                  background: "var(--p2)"
                 }}
                 onClick={() => handleSend(chip.query)}
               >
@@ -504,22 +410,19 @@ ${matchedEx.bd.map((b) => `  ✖ ${b}`).join("\n")}
               borderTop: "1px solid var(--ln)",
               display: "flex",
               gap: "8px",
-              background: "#0c0f13"
+              background: "var(--p2)"
             }}
           >
             <input
               type="text"
               className="inp"
-              placeholder="Ask about form, pain, cues, splits, fuel..."
+              placeholder="Ask about form, pain, splits, fuel..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              style={{ flex: 1, padding: "8px 12px", fontSize: "12.5px" }}
+              aria-label="Ask Coach FORGE a question"
+              style={{ flex: 1, minHeight: "40px", padding: "8px 12px", fontSize: "13px" }}
             />
-            <button
-              type="submit"
-              className="btn sm"
-              style={{ background: "var(--acc)", color: "#000", fontWeight: "900", padding: "0 14px" }}
-            >
+            <button type="submit" className="btn sm" style={{ minHeight: "40px", padding: "0 14px" }}>
               Send
             </button>
           </form>

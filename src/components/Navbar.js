@@ -1,193 +1,209 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import ForgeHimLogo from "./ForgeHimLogo";
 
+function TabIcon({ name }) {
+  const props = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true
+  };
+  switch (name) {
+    case "home":
+      return (
+        <svg {...props}>
+          <path d="M3 10.5 12 3l9 7.5" />
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+        </svg>
+      );
+    case "skills":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="5" r="2" />
+          <path d="M5 10h14" />
+          <path d="M12 7v8" />
+          <path d="m8 21 4-6 4 6" />
+        </svg>
+      );
+    case "programs":
+      return (
+        <svg {...props}>
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M8 9h8M8 13h8M8 17h5" />
+        </svg>
+      );
+    case "library":
+      return (
+        <svg {...props}>
+          <polygon points="5 3 19 12 5 21 5 3" />
+        </svg>
+      );
+    case "profile":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
 export default function Navbar() {
   const pathname = usePathname();
   const { user, logout, isPro, trialClaimed, openAuthModal, openProModal } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (pathname !== prevPath) {
+    setPrevPath(pathname);
+    if (mobileMenuOpen) setMobileMenuOpen(false);
+  }
 
-  const mainLinks = [
-    { href: "/", label: "Home", icon: "🏠" },
-    { href: "/calis", label: "Calisthenics", icon: "🤸" },
-    { href: "/programs", label: "Programs", icon: "📋" },
-    { href: "/library", label: "Library", icon: "📚" },
-    { href: "/timer", label: "Timer", icon: "⏱" },
-    { href: "/progress", label: "Progress", icon: "📈" },
-    { href: "/fuel", label: "Fuel", icon: "🍎" },
-    { href: "/profile", label: "Profile", icon: "👤" }
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
+
+  const desktopLinks = [
+    { href: "/calis", label: "Skills" },
+    { href: "/programs", label: "Programs" },
+    { href: "/library", label: "Library" },
+    { href: "/timer", label: "Timer" },
+    { href: "/fuel", label: "Fuel" },
+    { href: "/progress", label: "Progress" }
   ];
 
-  // Primary bottom tabs for mobile
+  const drawerLinks = [
+    { href: "/", label: "Home" },
+    { href: "/calis", label: "Calisthenics Skills" },
+    { href: "/programs", label: "Programs & Routines" },
+    { href: "/library", label: "Movement Library" },
+    { href: "/timer", label: "Interval Timer" },
+    { href: "/fuel", label: "Fuel & Macro Calculator" },
+    { href: "/progress", label: "Progress & PRs" },
+    { href: "/profile", label: "Athlete Profile" }
+  ];
+
   const bottomTabs = [
-    { href: "/", label: "Home", icon: "🏠" },
-    { href: "/calis", label: "Skills", icon: "🤸" },
-    { href: "/programs", label: "Programs", icon: "📋" },
-    { href: "/progress", label: "Progress", icon: "📈" },
-    { href: "/profile", label: "Profile", icon: "👤" }
+    { href: "/", label: "Home", icon: "home" },
+    { href: "/calis", label: "Skills", icon: "skills" },
+    { href: "/programs", label: "Programs", icon: "programs" },
+    { href: "/library", label: "Library", icon: "library" },
+    { href: "/profile", label: "Profile", icon: "profile" }
   ];
+
+  const shortUserName = user?.displayName?.split(" ")[0] || user?.email?.split("@")[0] || "Account";
 
   return (
     <>
-      {/* Top Header for Desktop & Mobile Header Bar */}
       <header>
         <div className="nav">
-          <Link href="/" className="logo-link" onClick={() => setMobileMenuOpen(false)} style={{ textDecoration: "none" }}>
+          {/* Zone 1: Brand Wordmark */}
+          <Link
+            href="/"
+            className="logo-link"
+            onClick={() => setMobileMenuOpen(false)}
+            style={{ textDecoration: "none", flexShrink: 0 }}
+            aria-label="FORGE HIM Home"
+          >
             <ForgeHimLogo size="default" />
           </Link>
 
-          {/* Desktop Navigation Links */}
-          <div className="desktop-links">
-            {mainLinks.map((l) => (
+          {/* Zone 2: Clean Desktop Navigation Links */}
+          <nav className="desktop-links" aria-label="Main navigation">
+            {desktopLinks.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
                 className={`navbtn ${pathname === l.href ? "on" : ""}`}
+                aria-current={pathname === l.href ? "page" : undefined}
               >
-                {l.icon} {l.label}
+                {l.label}
               </Link>
             ))}
-          </div>
+          </nav>
 
-          {/* Right Action Area */}
+          {/* Zone 3: Actions */}
           <div className="nav-actions">
-            {/* Ecosystem cross-link to ForgeHer */}
-            <a
-              href="https://forgeher.vercel.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ecosystem-pill"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "5px 9px",
-                borderRadius: "100px",
-                background: "rgba(255, 112, 166, 0.12)",
-                border: "1px solid rgba(255, 112, 166, 0.35)",
-                color: "#FF85A1",
-                fontSize: "11px",
-                fontWeight: "800",
-                textDecoration: "none",
-                letterSpacing: "0.03em"
-              }}
-              title="Switch to FORGE HER (Women's Calisthenics)"
-            >
-              <span>HER</span>
-              <span style={{ fontSize: "10px" }}>↗</span>
-            </a>
             {!isPro ? (
               <button
+                type="button"
                 className="btn sm pro-badge-btn"
-                style={{
-                  background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)",
-                  boxShadow: "0 4px 14px rgba(255, 107, 44, 0.3)",
-                  fontSize: "12px",
-                  padding: "6px 12px",
-                  fontWeight: "900",
-                  whiteSpace: "nowrap",
-                  color: "#0d0f12",
-                  borderRadius: "999px"
-                }}
-                onClick={() => openProModal("All Master Calisthenics Trees & Roadmaps")}
+                onClick={() => openProModal("All Calisthenics Skill Trees & Programs")}
               >
-                <span className="pro-badge-full">{!trialClaimed ? "⚡ 7-Day Trial" : "👑 Get PRO"}</span>
-                <span className="pro-badge-short">{!trialClaimed ? "⚡ Trial" : "👑 PRO"}</span>
+                <span className="pro-badge-full">{!trialClaimed ? "7-Day Trial" : "Upgrade PRO"}</span>
+                <span className="pro-badge-short">{!trialClaimed ? "Trial" : "PRO"}</span>
               </button>
             ) : (
-              <span
-                className="pill sm pro-status-pill"
+              <Link
+                href="/profile"
+                className="pill pro-status-pill"
                 style={{
-                  borderColor: "var(--acc)",
-                  color: "var(--acc)",
-                  fontSize: "11px",
-                  fontWeight: "bold",
-                  background: "rgba(255, 107, 44, 0.1)"
+                  borderColor: "rgba(255, 107, 44, 0.45)",
+                  color: "var(--acc2)",
+                  background: "rgba(255, 107, 44, 0.1)",
+                  textDecoration: "none"
                 }}
               >
-                👑 PRO<span className="pro-status-suffix"> ATHLETE</span>
-              </span>
+                PRO<span className="pro-status-suffix"> Active</span>
+              </Link>
             )}
 
-            {/* Desktop User Status */}
             <div className="desktop-user">
               {user ? (
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <Link
-                    href="/profile"
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      textDecoration: "none",
-                      background: pathname === "/profile" ? "rgba(255, 107, 44, 0.15)" : "rgba(255, 255, 255, 0.05)",
-                      border: pathname === "/profile" ? "1px solid var(--acc)" : "1px solid var(--ln)",
-                      padding: "4px 8px",
-                      borderRadius: "8px",
-                      transition: "all 0.2s"
-                    }}
-                    title="View Profile & Process"
-                  >
-                    <span style={{ fontSize: "12px" }}>👤</span>
-                    <span style={{ maxWidth: "90px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "12px", color: "var(--tx)", fontWeight: "600" }}>
-                      {user.displayName?.split(" ")[0] || user.email?.split("@")[0]}
-                    </span>
-                  </Link>
-                  <button
-                    className="btn gh sm"
-                    style={{ padding: "5px 10px", fontSize: "11px" }}
-                    onClick={() => logout()}
-                  >
-                    Sign Out
-                  </button>
-                </div>
+                <Link
+                  href="/profile"
+                  className="btn gh sm"
+                  style={{
+                    borderColor: pathname === "/profile" ? "var(--acc)" : "var(--ln)",
+                    maxWidth: "130px"
+                  }}
+                >
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {shortUserName}
+                  </span>
+                </Link>
               ) : (
                 <button
-                  className="btn sm gh"
-                  style={{ padding: "6px 12px", fontSize: "12px" }}
-                  onClick={() => openAuthModal("Sign in to save your streaks, track skill mastery, and unlock full workouts.")}
+                  type="button"
+                  className="btn gh sm"
+                  onClick={() => openAuthModal("Sign in to sync your streaks, skill mastery, and custom routines.")}
                 >
-                  🔐 Sign In
+                  Sign In
                 </button>
               )}
             </div>
 
-            {/* Mobile User Tag if logged in */}
-            {user && (
-              <Link
-                href="/profile"
-                className="mobile-user-tag"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "5px",
-                  background: pathname === "/profile" ? "rgba(255, 107, 44, 0.2)" : "rgba(62, 213, 152, 0.1)",
-                  border: pathname === "/profile" ? "1px solid var(--acc)" : "1px solid rgba(62, 213, 152, 0.3)",
-                  borderRadius: "20px",
-                  padding: "4px 8px",
-                  fontSize: "11px",
-                  color: pathname === "/profile" ? "var(--acc)" : "#3ed598",
-                  fontWeight: "600",
-                  textDecoration: "none"
-                }}
-              >
-                <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: pathname === "/profile" ? "var(--acc)" : "#3ed598" }}></span>
-                <span style={{ maxWidth: "70px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {user.displayName?.split(" ")[0] || user.email?.split("@")[0]}
-                </span>
-              </Link>
-            )}
-
-            {/* Mobile Hamburger Toggle Button */}
             <button
+              type="button"
               className="mobile-burger-btn"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle Menu"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileMenuOpen}
             >
-              {mobileMenuOpen ? "✕" : "☰"}
+              {mobileMenuOpen ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              )}
             </button>
           </div>
         </div>
@@ -198,40 +214,50 @@ export default function Navbar() {
         <div
           className="mobile-drawer-backdrop"
           onClick={() => setMobileMenuOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
         >
-          <div
-            className="mobile-drawer"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+          <div className="mobile-drawer" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <ForgeHimLogo size="small" />
               <button
+                type="button"
                 className="xbtn"
-                style={{ fontSize: "22px" }}
                 onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
               >
                 ✕
               </button>
             </div>
 
-            {/* User Profile Card in Drawer */}
+            {/* Account Summary */}
             <div
               style={{
-                background: "var(--p)",
+                background: "var(--p2)",
                 border: "1px solid var(--ln)",
                 borderRadius: "14px",
                 padding: "14px",
-                marginBottom: "20px"
+                marginBottom: "18px"
               }}
             >
               {user ? (
                 <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                    <div>
-                      <div style={{ fontSize: "11px", color: "var(--mut)", textTransform: "uppercase" }}>Logged In As</div>
-                      <b style={{ fontSize: "14px", color: "#fff" }}>{user.displayName || user.email}</b>
-                    </div>
+                  <div style={{ fontSize: "11.5px", color: "var(--mut)" }}>Signed in as</div>
+                  <b style={{ fontSize: "14px", color: "var(--tx)", display: "block", marginBottom: "10px", wordBreak: "break-word" }}>
+                    {user.displayName || user.email}
+                  </b>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <Link
+                      href="/profile"
+                      className="btn sm"
+                      style={{ flex: 1 }}
+                      onClick={() => setMobileMenuOpen(false)}
+                    >
+                      Profile
+                    </Link>
                     <button
+                      type="button"
                       className="btn gh sm"
                       onClick={() => {
                         logout();
@@ -241,34 +267,19 @@ export default function Navbar() {
                       Sign Out
                     </button>
                   </div>
-                  <Link
-                    href="/profile"
-                    className="btn sm"
-                    style={{
-                      width: "100%",
-                      justifyContent: "center",
-                      padding: "8px",
-                      fontSize: "12px",
-                      background: "rgba(255, 107, 44, 0.15)",
-                      border: "1px solid var(--acc)",
-                      color: "#ff944d"
-                    }}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    👤 View Profile & Process Stats →
-                  </Link>
                 </div>
               ) : (
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
                   <div>
-                    <div style={{ fontSize: "11px", color: "var(--mut)" }}>⚡ Guest Mode</div>
-                    <b style={{ fontSize: "13.5px" }}>Sign in for full access</b>
+                    <b style={{ fontSize: "13.5px", display: "block" }}>Guest Mode</b>
+                    <span className="mut" style={{ fontSize: "12px" }}>Sign in to cloud sync</span>
                   </div>
                   <button
+                    type="button"
                     className="btn sm"
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      openAuthModal("Sign in to save your streaks, track skill mastery, and unlock full workouts.");
+                      openAuthModal("Sign in to sync your streaks, skill mastery, and custom routines.");
                     }}
                   >
                     Sign In
@@ -277,62 +288,63 @@ export default function Navbar() {
               )}
             </div>
 
-            {/* Drawer Navigation Links */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              {mainLinks.map((l) => (
+            {/* Full Route List */}
+            <nav aria-label="Mobile menu links" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              {drawerLinks.map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}
                   className={`drawer-link ${pathname === l.href ? "on" : ""}`}
+                  aria-current={pathname === l.href ? "page" : undefined}
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <span style={{ fontSize: "18px" }}>{l.icon}</span>
-                  <span style={{ fontWeight: "700", fontSize: "15px" }}>{l.label}</span>
-                  {pathname === l.href && <span style={{ marginLeft: "auto", color: "var(--acc)" }}>●</span>}
+                  <span>{l.label}</span>
+                  {pathname === l.href && (
+                    <span style={{ marginLeft: "auto", fontSize: "11px", fontWeight: 700 }}>Active</span>
+                  )}
                 </Link>
               ))}
-            </div>
+            </nav>
 
-            {/* Ecosystem Cross-Link to FORGE HER in Mobile Drawer */}
+            {/* Ecosystem Cross-Link to FORGE HER */}
             <a
               href="https://forgeher.vercel.app"
               target="_blank"
               rel="noopener noreferrer"
-              className="drawer-ecosystem-link"
               onClick={() => setMobileMenuOpen(false)}
               style={{
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
                 padding: "12px 14px",
-                borderRadius: "14px",
-                background: "linear-gradient(135deg, rgba(255, 112, 166, 0.12) 0%, rgba(26, 17, 24, 0.8) 100%)",
-                border: "1px solid rgba(255, 112, 166, 0.35)",
+                borderRadius: "12px",
+                background: "rgba(255, 112, 166, 0.08)",
+                border: "1px solid rgba(255, 112, 166, 0.3)",
                 textDecoration: "none",
-                marginTop: "12px"
+                marginTop: "16px"
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span style={{ fontSize: "20px" }}>🌸</span>
-                <div>
-                  <b style={{ color: "#FF85A1", fontSize: "13px", display: "block" }}>Switch to FORGE HER ↗</b>
-                  <span style={{ color: "var(--mut)", fontSize: "10.5px", display: "block" }}>Women&apos;s Calisthenics & Sculpt</span>
-                </div>
+              <div>
+                <b style={{ color: "#ff85a1", fontSize: "13px", display: "block" }}>Switch to FORGE HER</b>
+                <span style={{ color: "var(--mut)", fontSize: "11.5px", display: "block" }}>
+                  Women&apos;s Calisthenics & Sculpt
+                </span>
               </div>
-              <span style={{ color: "#FF85A1", fontSize: "14px", fontWeight: "900" }}>→</span>
+              <span style={{ color: "#ff85a1", fontSize: "14px", fontWeight: 700 }} aria-hidden="true">↗</span>
             </a>
 
             {!isPro && (
-              <div style={{ marginTop: "24px" }}>
+              <div style={{ marginTop: "16px" }}>
                 <button
+                  type="button"
                   className="btn"
-                  style={{ width: "100%", justifyContent: "center", padding: "14px", fontSize: "15px" }}
+                  style={{ width: "100%" }}
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    openProModal("All Master Calisthenics Trees & Roadmaps");
+                    openProModal("All Calisthenics Skill Trees & Programs");
                   }}
                 >
-                  👑 Upgrade to FORGE PRO
+                  {!trialClaimed ? "Start 7-Day Free PRO Trial" : "View FORGE PRO Plans"}
                 </button>
               </div>
             )}
@@ -341,7 +353,7 @@ export default function Navbar() {
       )}
 
       {/* App-Style Bottom Navigation Bar on Mobile */}
-      <nav className="mobile-bottom-bar">
+      <nav className="mobile-bottom-bar" aria-label="Primary mobile navigation">
         {bottomTabs.map((tab) => {
           const isActive = pathname === tab.href;
           return (
@@ -349,8 +361,11 @@ export default function Navbar() {
               key={tab.href}
               href={tab.href}
               className={`bottom-tab ${isActive ? "active" : ""}`}
+              aria-current={isActive ? "page" : undefined}
             >
-              <span className="tab-icon">{tab.icon}</span>
+              <span className="tab-icon">
+                <TabIcon name={tab.icon} />
+              </span>
               <span className="tab-label">{tab.label}</span>
             </Link>
           );

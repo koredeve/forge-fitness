@@ -1,9 +1,10 @@
 "use client";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { db } from "@/lib/firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { SKILLS, WORKOUTS, EXDB } from "@/data/db";
+import { SKILLS, WORKOUTS } from "@/data/db";
+import { computeStreak, computeSkillsMastery } from "@/lib/fitnessLogic";
 
 const USERS_COLLECTION = "him_users";
 
@@ -21,10 +22,18 @@ export function FitnessProvider({ children }) {
   const [sound, setSound] = useState(true);
   const [activeSession, setActiveSession] = useState(null);
   const [toastMsg, setToastMsg] = useState("");
+  const toastTimerRef = useRef(null);
+
+  // Refs to avoid stale closure during async saves
+  const stateRef = useRef({ logs, prs, skills });
+  useEffect(() => {
+    stateRef.current = { logs, prs, skills };
+  }, [logs, prs, skills]);
 
   const showToast = (msg) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(""), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(""), 3000);
   };
 
   const playBeep = (freq = 880, dur = 0.25) => {
@@ -44,55 +53,59 @@ export function FitnessProvider({ children }) {
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         o.stop(t + dur);
       }
-    } catch (e) {
+    } catch {
       // Audio autoplay restriction suppression
     }
   };
 
-  // 1. Initial load sound preference from local storage
+  // 1. Load sound preference
   useEffect(() => {
-    try {
-      const localSound = JSON.parse(localStorage.getItem("forge.sound") || "true");
-      setSound(localSound);
-    } catch (e) {
-      console.warn("Storage access notice:", e);
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const localSound = JSON.parse(localStorage.getItem("forge.sound") || "true");
+        setSound(localSound);
+      } catch {
+        // ignore storage access issues
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // 2. Fetch from Firestore and user-scoped storage safely
+  // 2. Load user-scoped or guest local data, plus Firestore sync when signed in
   useEffect(() => {
+    const scope = user ? user.uid : "guest";
+    let cancelled = false;
+
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const localLogs = JSON.parse(localStorage.getItem(`forge.log_${scope}`) || "[]");
+        const localPrs = JSON.parse(localStorage.getItem(`forge.pr_${scope}`) || "{}");
+        const localSkills = JSON.parse(localStorage.getItem(`forge.skills_${scope}`) || "{}");
+        const localRoutines = JSON.parse(localStorage.getItem(`forge.custom_routines_${scope}`) || "[]");
+        setLogs(Array.isArray(localLogs) ? localLogs : []);
+        setPrs(localPrs && typeof localPrs === "object" ? localPrs : {});
+        setSkills(localSkills && typeof localSkills === "object" ? localSkills : {});
+        setCustomRoutines(Array.isArray(localRoutines) ? localRoutines : []);
+      } catch {
+        setLogs([]);
+        setPrs({});
+        setSkills({});
+        setCustomRoutines([]);
+      }
+    });
+
     if (!user) {
-      // Logged out / guest preview mode: reset logs, prs, skills, but allow local guest routines
-      setLogs([]);
-      setPrs({});
-      setSkills({});
-      setActiveSession(null);
-      try {
-        const guestRoutines = JSON.parse(localStorage.getItem("forge.custom_routines_guest") || "[]");
-        setCustomRoutines(guestRoutines);
-      } catch (e) {}
-      // Clean legacy un-scoped test logs from localStorage to prevent guest preview leakage
-      try {
-        localStorage.removeItem("forge.log");
-        localStorage.removeItem("forge.pr");
-        localStorage.removeItem("forge.skills");
-      } catch (e) {}
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     const uid = user.uid;
-    // Load local cache for this specific user
-    try {
-      const localLogs = JSON.parse(localStorage.getItem(`forge.log_${uid}`) || "[]");
-      const localPrs = JSON.parse(localStorage.getItem(`forge.pr_${uid}`) || "{}");
-      const localSkills = JSON.parse(localStorage.getItem(`forge.skills_${uid}`) || "{}");
-      const localRoutines = JSON.parse(localStorage.getItem(`forge.custom_routines_${uid}`) || "[]");
-      setLogs(localLogs);
-      setPrs(localPrs);
-      setSkills(localSkills);
-      setCustomRoutines(localRoutines);
-    } catch (e) {}
-
     const fetchFirestoreData = async () => {
       try {
         const userRef = doc(db, USERS_COLLECTION, uid);
@@ -119,7 +132,7 @@ export function FitnessProvider({ children }) {
             localStorage.setItem(`forge.custom_routines_${uid}`, JSON.stringify(remoteRoutines));
           }
         }
-      } catch (e) {
+      } catch {
         // Fall back gracefully to local storage
       }
     };
@@ -127,29 +140,28 @@ export function FitnessProvider({ children }) {
     fetchFirestoreData();
   }, [user]);
 
-  // 3. Persist to user-scoped local storage & Firestore
+  // 3. Persist to local storage (always) & Firestore (when signed in)
   const persistData = async (newLogs, newPrs, newSkills) => {
-    if (!user) return;
-    const uid = user.uid;
+    const scope = user ? user.uid : "guest";
     try {
-      localStorage.setItem(`forge.log_${uid}`, JSON.stringify(newLogs));
-      localStorage.setItem(`forge.pr_${uid}`, JSON.stringify(newPrs));
-      localStorage.setItem(`forge.skills_${uid}`, JSON.stringify(newSkills));
+      localStorage.setItem(`forge.log_${scope}`, JSON.stringify(newLogs));
+      localStorage.setItem(`forge.pr_${scope}`, JSON.stringify(newPrs));
+      localStorage.setItem(`forge.skills_${scope}`, JSON.stringify(newSkills));
 
-      const userRef = doc(db, USERS_COLLECTION, uid);
-      await setDoc(
-        userRef,
-        {
-          logs: newLogs,
-          prs: newPrs,
-          skills: newSkills,
-          updatedAt: new Date().toISOString()
-        },
-        { merge: true }
-      ).catch((err) => {
-        console.warn("Cloud sync deferred:", err);
-      });
-    } catch (e) {
+      if (user) {
+        const userRef = doc(db, USERS_COLLECTION, user.uid);
+        await setDoc(
+          userRef,
+          {
+            logs: newLogs,
+            prs: newPrs,
+            skills: newSkills,
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    } catch {
       // Storage fallback
     }
   };
@@ -158,130 +170,105 @@ export function FitnessProvider({ children }) {
     setLogs([]);
     setPrs({});
     setSkills({});
-    if (user) {
-      const uid = user.uid;
-      try {
-        localStorage.removeItem(`forge.log_${uid}`);
-        localStorage.removeItem(`forge.pr_${uid}`);
-        localStorage.removeItem(`forge.skills_${uid}`);
-        const userRef = doc(db, USERS_COLLECTION, uid);
+    const scope = user ? user.uid : "guest";
+    try {
+      localStorage.removeItem(`forge.log_${scope}`);
+      localStorage.removeItem(`forge.pr_${scope}`);
+      localStorage.removeItem(`forge.skills_${scope}`);
+      if (user) {
+        const userRef = doc(db, USERS_COLLECTION, user.uid);
         await setDoc(
           userRef,
           { logs: [], prs: {}, skills: {}, updatedAt: new Date().toISOString() },
           { merge: true }
         ).catch(() => {});
-      } catch (e) {}
+      }
+    } catch {
+      // ignore
     }
-    showToast("Training logs & history reset ✔");
+    showToast("Training logs & history reset");
   };
 
   const addLog = async (entry) => {
-    if (!user) return;
     const logItem = {
       id: entry.id || `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       d: entry.d || new Date().toISOString().slice(0, 10),
       n: entry.n || "Training Session",
       cat: entry.cat || "calis",
-      min: entry.min || 1,
+      min: Math.max(1, Number(entry.min) || 1),
+      xp: entry.xp || 75,
       exercises: entry.exercises || [],
       createdAt: new Date().toISOString()
     };
 
-    setLogs((prevLogs) => {
-      const updated = [logItem, ...prevLogs];
-      persistData(updated, prs, skills);
-      return updated;
-    });
-    showToast("Workout saved & synced! 💪");
+    const updated = [logItem, ...stateRef.current.logs];
+    setLogs(updated);
+    await persistData(updated, stateRef.current.prs, stateRef.current.skills);
+    showToast(user ? "Workout saved & synced to cloud" : "Workout saved locally (sign in to cloud sync)");
   };
 
   const deleteLog = async (index) => {
-    const updated = logs.filter((_, i) => i !== index);
+    const updated = stateRef.current.logs.filter((_, i) => i !== index);
     setLogs(updated);
-    await persistData(updated, prs, skills);
-    showToast("Session deleted.");
+    await persistData(updated, stateRef.current.prs, stateRef.current.skills);
+    showToast("Session removed");
   };
 
   const addPR = async (testId, val) => {
     const today = new Date().toISOString().slice(0, 10);
-    const existing = prs[testId] || [];
+    const existing = stateRef.current.prs[testId] || [];
     const updatedPRs = {
-      ...prs,
+      ...stateRef.current.prs,
       [testId]: [...existing, { d: today, v: val }].sort((a, b) => (a.d < b.d ? -1 : 1))
     };
     setPrs(updatedPRs);
-    await persistData(logs, updatedPRs, skills);
-    showToast("PR saved 🎯");
+    await persistData(stateRef.current.logs, updatedPRs, stateRef.current.skills);
+    showToast("Personal record saved");
   };
 
-  // Strictly Progressive Calisthenics Logic (Lv1 -> Lv2 -> Lv3...)
   const setProgressiveSkill = async (skillId, levelIdx) => {
     const sObj = SKILLS.find((item) => item.id === skillId);
     const total = sObj?.lv?.length || 8;
-    const current = skills[skillId] || [];
+    const current = stateRef.current.skills[skillId] || [];
 
     let nextArr;
-    // If user clicks a level that is already mastered:
-    // Tapping it toggles this level and higher off, stepping back to this level index.
     if (current[levelIdx]) {
       nextArr = Array.from({ length: total }, (_, i) => i < levelIdx);
-      showToast(levelIdx === 0 ? `Reset ${sObj?.n || "skill"} progression` : `Progression set to Level ${levelIdx} ✔`);
+      showToast(levelIdx === 0 ? `Reset ${sObj?.n || "skill"}` : `Set to Level ${levelIdx}`);
     } else {
-      // User tapped an unmastered level: mark all prerequisites up to this level as mastered
       nextArr = Array.from({ length: total }, (_, i) => i <= levelIdx);
-      showToast(`🎯 Level ${levelIdx + 1} Mastered! 🚀`);
+      showToast(`Level ${levelIdx + 1} mastered`);
     }
 
-    const updatedSkills = { ...skills, [skillId]: nextArr };
+    const updatedSkills = { ...stateRef.current.skills, [skillId]: nextArr };
     setSkills(updatedSkills);
-    await persistData(logs, prs, updatedSkills);
+    await persistData(stateRef.current.logs, stateRef.current.prs, updatedSkills);
     return nextArr;
   };
 
   const advanceSkill = async (skillId) => {
     const sObj = SKILLS.find((item) => item.id === skillId);
-    if (!sObj) return;
+    if (!sObj) return 0;
     const total = sObj.lv.length;
-    const current = skills[skillId] || [];
+    const current = stateRef.current.skills[skillId] || [];
     const currentMastered = current.filter(Boolean).length;
     if (currentMastered >= total) {
-      showToast(`🏆 ${sObj.n} already 100% mastered!`);
+      showToast(`${sObj.n} is 100% mastered`);
       return currentMastered;
     }
     const nextArr = Array.from({ length: total }, (_, i) => i <= currentMastered);
-    const updatedSkills = { ...skills, [skillId]: nextArr };
+    const updatedSkills = { ...stateRef.current.skills, [skillId]: nextArr };
     setSkills(updatedSkills);
-    await persistData(logs, prs, updatedSkills);
-    showToast(`⭐ ${sObj.n} advanced to Level ${currentMastered + 1}! 🚀`);
+    await persistData(stateRef.current.logs, stateRef.current.prs, updatedSkills);
+    showToast(`${sObj.n} advanced to Level ${currentMastered + 1}`);
     return currentMastered + 1;
   };
 
   const toggleSkill = (skillId, levelIdx) => setProgressiveSkill(skillId, levelIdx);
 
-  const getStreak = () => {
-    const dates = new Set(logs.map((s) => s.d));
-    let n = 0;
-    let d = new Date();
-    const todayStr = d.toISOString().slice(0, 10);
-    if (!dates.has(todayStr)) d.setDate(d.getDate() - 1);
-    while (dates.has(d.toISOString().slice(0, 10))) {
-      n++;
-      d.setDate(d.getDate() - 1);
-    }
-    return n;
-  };
+  const getStreak = () => computeStreak(logs);
 
-  const getSkillsPct = () => {
-    let done = 0;
-    let total = 0;
-    SKILLS.forEach((s) => {
-      total += s.lv.length;
-      (skills[s.id] || []).forEach((v) => {
-        if (v) done++;
-      });
-    });
-    return total ? Math.round((done / total) * 100) : 0;
-  };
+  const getSkillsPct = () => computeSkillsMastery(skills, SKILLS).pct;
 
   const saveCustomRoutine = async (routine) => {
     const routineItem = {
@@ -299,20 +286,18 @@ export function FitnessProvider({ children }) {
     const updated = [routineItem, ...customRoutines.filter((r) => r.id !== routineItem.id)];
     setCustomRoutines(updated);
 
-    if (user) {
-      const uid = user.uid;
-      try {
-        localStorage.setItem(`forge.custom_routines_${uid}`, JSON.stringify(updated));
-        const userRef = doc(db, USERS_COLLECTION, uid);
+    const scope = user ? user.uid : "guest";
+    try {
+      localStorage.setItem(`forge.custom_routines_${scope}`, JSON.stringify(updated));
+      if (user) {
+        const userRef = doc(db, USERS_COLLECTION, user.uid);
         await setDoc(userRef, { customRoutines: updated }, { merge: true }).catch(() => {});
-      } catch (e) {}
-    } else {
-      try {
-        localStorage.setItem("forge.custom_routines_guest", JSON.stringify(updated));
-      } catch (e) {}
+      }
+    } catch {
+      // ignore
     }
 
-    showToast(`Routine "${routineItem.n}" saved! ⚡`);
+    showToast(`Saved "${routineItem.n}"`);
     return routineItem;
   };
 
@@ -320,20 +305,18 @@ export function FitnessProvider({ children }) {
     const updated = customRoutines.filter((r) => r.id !== routineId);
     setCustomRoutines(updated);
 
-    if (user) {
-      const uid = user.uid;
-      try {
-        localStorage.setItem(`forge.custom_routines_${uid}`, JSON.stringify(updated));
-        const userRef = doc(db, USERS_COLLECTION, uid);
+    const scope = user ? user.uid : "guest";
+    try {
+      localStorage.setItem(`forge.custom_routines_${scope}`, JSON.stringify(updated));
+      if (user) {
+        const userRef = doc(db, USERS_COLLECTION, user.uid);
         await setDoc(userRef, { customRoutines: updated }, { merge: true }).catch(() => {});
-      } catch (e) {}
-    } else {
-      try {
-        localStorage.setItem("forge.custom_routines_guest", JSON.stringify(updated));
-      } catch (e) {}
+      }
+    } catch {
+      // ignore
     }
 
-    showToast("Custom routine deleted.");
+    showToast("Custom routine deleted");
   };
 
   const startWorkout = (workoutOrId) => {
@@ -341,8 +324,9 @@ export function FitnessProvider({ children }) {
     if (typeof workoutOrId === "object" && workoutOrId !== null) {
       w = workoutOrId;
     } else {
-      w = WORKOUTS.find((item) => item.id === workoutOrId) ||
-          customRoutines.find((item) => item.id === workoutOrId);
+      w =
+        WORKOUTS.find((item) => item.id === workoutOrId) ||
+        customRoutines.find((item) => item.id === workoutOrId);
     }
     if (!w) return;
     setActiveSession(w);
@@ -360,7 +344,11 @@ export function FitnessProvider({ children }) {
         sound,
         setSound: (val) => {
           setSound(val);
-          localStorage.setItem("forge.sound", JSON.stringify(val));
+          try {
+            localStorage.setItem("forge.sound", JSON.stringify(val));
+          } catch {
+            // ignore
+          }
         },
         toastMsg,
         showToast,
@@ -380,7 +368,11 @@ export function FitnessProvider({ children }) {
       }}
     >
       {children}
-      {toastMsg && <div className="toast show">{toastMsg}</div>}
+      {toastMsg && (
+        <div role="status" aria-live="polite" className="toast show">
+          {toastMsg}
+        </div>
+      )}
     </FitnessContext.Provider>
   );
 }

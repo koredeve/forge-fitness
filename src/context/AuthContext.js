@@ -225,7 +225,9 @@ export function AuthProvider({ children }) {
       throw new Error("No email associated with this account.");
     }
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const expiresDate = new Date();
+    expiresDate.setDate(expiresDate.getDate() + 7);
+    const expiresAt = expiresDate.toISOString();
     const durationLabel = "7-Day Free Trial";
     const passId = cleanEmail.replace(/[^a-z0-9_.-]/g, "_");
     const passRef = doc(db, PASSES_COLLECTION, passId);
@@ -256,12 +258,10 @@ export function AuthProvider({ children }) {
     return passDoc;
   };
 
-  const setProPlan = async (status = true) => {
-    setIsPro(status);
-    if (user) {
-      const userRef = doc(db, USERS_COLLECTION, user.uid);
-      await setDoc(userRef, { plan: status ? "pro" : "free" }, { merge: true }).catch(() => {});
-    }
+  // Verified PRO plan updates will be wired via Stripe Checkout webhooks;
+  // prevent unverified client-side permanent upgrades.
+  const setProPlan = async () => {
+    throw new Error("Paid checkout is being configured. Start your 7-day free trial or redeem an invite pass.");
   };
 
   const openAuthModal = (subtitle = "", defaultMode = "signin") => {

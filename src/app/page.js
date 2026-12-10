@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import Link from "next/link";
-import { CATS, WORKOUTS } from "@/data/db";
+import { CATS, WORKOUTS, SKILLS, EXDB, PROGRAMS } from "@/data/db";
 import { useFitness } from "@/context/FitnessContext";
 import { useAuth } from "@/context/AuthContext";
 import WorkoutModal from "@/components/WorkoutModal";
@@ -17,28 +17,28 @@ const CATEGORY_IMAGES = {
 
 const FAQS = [
   {
-    q: "What makes FORGE calisthenics-first?",
-    a: "Unlike traditional gym apps centered around heavy barbells or machines, FORGE treats your body as the primary resistance. Every movement progresses along biomechanical lever mechanics and strict relative strength ladders."
+    q: "What makes FORGE HIM calisthenics-first?",
+    a: "Unlike traditional gym apps centered around machines, FORGE HIM treats your body as the primary resistance. Every movement progresses along biomechanical leverage mechanics and relative strength ladders."
   },
   {
-    q: "Do I need any gym equipment to start?",
-    a: "Zero equipment is needed for Level 1 fundamentals (Push-ups, Bodyweight Squats, Hollow Body). To climb the advanced trees (Pull-up, Dip, Muscle-up), a simple pull-up bar and dip station or parallettes are all you will ever need."
+    q: "Do I need gym equipment to start?",
+    a: "Zero equipment is needed for Level 1 fundamentals (push-ups, squats, hollow body holds). To climb the advanced ladders (pull-up, dip, muscle-up), a pull-up bar and dip station or parallettes are all you need."
   },
   {
-    q: "How do the Gamified Skill Trees work?",
-    a: "Each signature calisthenics skill (like the Full Planche or Bar Muscle-up) is broken into progressive milestones from Level 1 to 8. As you meet each form criterion, you check off the level to unlock the next progression and increase your Mastery Score."
+    q: "How do the Skill Trees work?",
+    a: `All ${SKILLS.length} signature calisthenics ladders (such as Full Planche, Bar Muscle-Up, and Front Lever) break down into progressive milestones. Once you hit a level's strict form standard, check it off to raise your Mastery Score.`
   },
   {
     q: "Can I build real muscle and strength with bodyweight alone?",
-    a: "Absolutely. Muscle hypertrophy and strength respond to mechanical tension. By shifting leverage (e.g. from regular push-ups to pseudo-planche or handstand push-ups), you can safely apply immense overload without ever touching a weight plate."
+    a: "Yes. Hypertrophy and strength respond to mechanical tension. By shifting leverage — from regular push-ups to pseudo-planche or handstand push-ups — you create heavy overload without needing racks of plates."
   },
   {
-    q: "Is FORGE suitable for complete beginners?",
-    a: "Yes! The Foundation 30 program and Level 1 skill progressions start from the absolute ground up (wall pushes, negative dips, dead hangs) with slow-motion video breakdowns to build foundational tendon integrity."
+    q: "Is FORGE HIM suitable for beginners?",
+    a: "Yes. Foundation 30 and Level 1 skill standards start from the ground up (scapular pulls, dead hangs, incline pushes) with slow-motion form guides designed to condition tendons safely."
   },
   {
-    q: "What is included in the FORGE PRO plan?",
-    a: "PRO unlocks all 8 master skill ladders (Planche, Muscle-Up, Front Lever, Handstand, Nordic Curl), all structured multi-week programs (Strength Builder & Hybrid Athlete), and cloud sync across devices. Every new athlete gets a full 7-day free trial automatically upon sign-up with no credit card required!"
+    q: "What is included in FORGE PRO?",
+    a: `PRO unlocks all ${SKILLS.length} mastery ladders, all ${PROGRAMS.length} multi-week programs, and cloud sync across devices. Every new account can activate a 7-day free trial with no credit card required.`
   }
 ];
 
@@ -48,10 +48,11 @@ export default function Home() {
   const [previewWorkout, setPreviewWorkout] = useState(null);
   const [openFaq, setOpenFaq] = useState(null);
 
-  const streak = user ? getStreak() : 0;
-  const mastery = user ? getSkillsPct() : 0;
-  const total = user ? logs.length : 0;
-  const wk = user ? logs.filter((s) => Date.now() - new Date(s.d).getTime() < 7 * 864e5).length : 0;
+  const [nowMs] = useState(() => Date.now());
+  const streak = getStreak();
+  const mastery = getSkillsPct();
+  const total = logs.length;
+  const wk = logs.filter((s) => nowMs - new Date(s.d).getTime() < 7 * 864e5).length;
 
   const dateStr = new Date().toLocaleDateString(undefined, {
     weekday: "long",
@@ -59,155 +60,144 @@ export default function Home() {
     day: "numeric"
   });
 
-  const mqText = ("PULL-UP · MUSCLE-UP · PLANCHE · FRONT LEVER · HANDSTAND · L-SIT · PISTOL · ").repeat(3);
+  const mqText = "PULL-UP · MUSCLE-UP · PLANCHE · FRONT LEVER · HANDSTAND · L-SIT · PISTOL · ".repeat(3);
   const ignitionWorkout = WORKOUTS.find((w) => w.id === "w1");
 
   const handleStartWorkout = () => {
-    if (!user) {
-      openAuthModal("Create a free account or sign in to start guided workouts and save your streaks!");
-      return;
+    if (ignitionWorkout) {
+      setPreviewWorkout(ignitionWorkout);
     }
-    setPreviewWorkout(ignitionWorkout);
   };
 
   const toggleFaq = (idx) => {
-    setOpenFaq(openFaq === idx ? null : idx);
+    setOpenFaq((prev) => (prev === idx ? null : idx));
   };
 
   return (
     <div className="vw active" id="v-home">
-      {/* Cinematic Hero Section with High-Res Photography */}
-      <div
+      {/* Hero Banner */}
+      <section
         style={{
           position: "relative",
-          borderRadius: "24px",
+          borderRadius: "22px",
           overflow: "hidden",
           border: "1px solid var(--ln)",
-          marginBottom: "24px",
-          background: "#000"
+          marginBottom: "20px",
+          background: "#090b0e",
+          minHeight: "340px",
+          display: "flex",
+          alignItems: "flex-end"
         }}
       >
         <img
           src="/banners/hero.jpg"
-          alt="Calisthenics Athlete"
+          alt="Calisthenics athlete training"
           style={{
+            position: "absolute",
+            inset: 0,
             width: "100%",
-            height: "380px",
+            height: "100%",
             objectFit: "cover",
-            opacity: 0.45,
-            filter: "contrast(115%) brightness(90%)",
+            objectPosition: "center 25%",
+            opacity: 0.44,
+            filter: "contrast(112%) brightness(88%)",
             display: "block"
           }}
         />
 
         <div
           style={{
-            position: "absolute",
-            inset: 0,
-            background: "linear-gradient(180deg, rgba(11, 13, 16, 0.15) 0%, rgba(11, 13, 16, 0.95) 100%)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "flex-end",
-            padding: "24px 28px"
+            position: "relative",
+            zIndex: 2,
+            width: "100%",
+            background: "linear-gradient(180deg, rgba(9, 11, 14, 0.08) 0%, rgba(9, 11, 14, 0.88) 55%, rgba(9, 11, 14, 0.98) 100%)",
+            padding: "48px 26px 26px"
           }}
         >
-          <div className="kick" style={{ alignSelf: "flex-start", marginBottom: "8px" }}>
-            🔥 TODAY · {dateStr} {user ? `· ☁️ ${user.email.split("@")[0]}` : "· ⚡ FORGE HIM PREVIEW"}
+          <div className="kick" style={{ marginBottom: "8px", letterSpacing: "0.06em", textTransform: "uppercase" }}>
+            {dateStr} · {user ? user.displayName || user.email?.split("@")[0] : "Calisthenics First"}
           </div>
 
-          <h1 className="pg" style={{ margin: "4px 0" }}>
-            Forge your<br />
+          <h1 className="pg" style={{ margin: "2px 0 0" }}>
+            Forge your
+            <br />
             <em>power.</em>
           </h1>
-          <p className="sub" style={{ margin: "6px 0 16px", maxWidth: "600px" }}>
-            FORGE HIM is precision-engineered for men: bodyweight leverage mastery, explosive relative power, progressive skill trees, and elite upper-body architecture.
+
+          <p className="sub" style={{ margin: "10px 0 18px", maxWidth: "56ch", color: "rgba(241, 245, 249, 0.82)" }}>
+            Bodyweight leverage mastery, progressive skill trees, slow-motion form breakdowns, and guided relative-strength routines.
           </p>
 
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            <button className="btn" onClick={handleStartWorkout}>
-              ▶ {user ? "Start: Full Body Ignition" : "Sign In to Start Training"}
+            <button type="button" className="btn" onClick={handleStartWorkout}>
+              ▶ Start: Full Body Ignition
             </button>
             <Link href="/calis" className="btn gh">
-              🤸 Explore Skill Trees
+              Explore Skill Trees →
             </Link>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Guest Mode Banner if not logged in */}
+      {/* Account / Trial Banner */}
       {!user ? (
         <div
+          className="card"
           style={{
-            background: "linear-gradient(135deg, rgba(255, 107, 44, 0.14) 0%, rgba(20, 24, 30, 0.85) 100%)",
-            border: "1.5px solid var(--acc)",
-            borderRadius: "16px",
+            background: "linear-gradient(135deg, rgba(255, 107, 44, 0.1) 0%, var(--p) 100%)",
+            borderColor: "rgba(255, 107, 44, 0.35)",
             padding: "16px 20px",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             flexWrap: "wrap",
             gap: "12px",
-            marginBottom: "22px",
-            boxShadow: "0 8px 24px rgba(255, 107, 44, 0.15)"
+            marginBottom: "18px"
           }}
         >
           <div>
-            <b style={{ color: "var(--acc)", fontSize: "14.5px", display: "flex", alignItems: "center", gap: "6px" }}>
-              <span>⚡</span> 7-Day Free PRO Pass for New Athletes
+            <b style={{ color: "var(--tx)", fontSize: "15px", display: "block" }}>
+              7-Day Free PRO Pass for New Athletes
             </b>
-            <span className="mut sm" style={{ display: "block", fontSize: "12.5px", marginTop: "3px" }}>
-              Sign up today to instantly unlock all 8 mastery ladders, 42 exercise video breakdowns, and guided routines. No card needed.
+            <span className="mut sm" style={{ display: "block", marginTop: "2px" }}>
+              Unlock all {SKILLS.length} mastery ladders, {EXDB.length} exercise form breakdowns, and cloud sync. No card required.
             </span>
           </div>
           <button
+            type="button"
             className="btn sm"
-            style={{ background: "linear-gradient(135deg, #ff6b2c 0%, #ff944d 100%)", color: "#000", fontWeight: "900", padding: "8px 16px" }}
-            onClick={() => openAuthModal("Create your free account to claim your 7-day PRO trial pass!", "signup")}
+            onClick={() => openAuthModal("Create your free account to claim your 7-day PRO trial pass.", "signup")}
           >
-            ⚡ Start 7-Day Free Trial →
+            Claim 7-Day Trial →
           </button>
         </div>
       ) : (
         <div
+          className="card"
           style={{
-            background: "rgba(62, 213, 152, 0.08)",
-            border: "1px solid rgba(62, 213, 152, 0.35)",
-            borderRadius: "14px",
-            padding: "12px 18px",
+            padding: "14px 18px",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             flexWrap: "wrap",
             gap: "10px",
-            marginBottom: "20px"
+            marginBottom: "18px",
+            borderColor: "rgba(52, 211, 153, 0.3)"
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "20px" }}>👋</span>
-            <div>
-              <b style={{ color: "var(--ok)", fontSize: "14px" }}>
-                Welcome, {user.displayName || user.email?.split("@")[0]}!
-              </b>
-              <span className="mut sm" style={{ display: "block", fontSize: "12px" }}>
-                Active session · Progress and workouts synced to cloud
-              </span>
-            </div>
+          <div>
+            <b style={{ color: "var(--tx)", fontSize: "14.5px", display: "block" }}>
+              Welcome back, {user.displayName || user.email?.split("@")[0]}
+            </b>
+            <span className="mut sm">Progress, skill milestones, and custom routines are synced to your account.</span>
           </div>
-          <span
-            className="pill"
-            style={{
-              borderColor: user ? "rgba(62, 213, 152, 0.4)" : "var(--ln)",
-              color: "#3ed598",
-              fontSize: "11px",
-              fontWeight: "600"
-            }}
-          >
-            ● Logged In
-          </span>
+          <Link href="/profile" className="btn gh sm">
+            View Profile
+          </Link>
         </div>
       )}
 
-      {/* Reactive Live Stats */}
+      {/* Live Stats */}
       <div className="stats" style={{ marginTop: 0 }}>
         <div className="stat">
           <b>{streak}</b>
@@ -227,7 +217,7 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="mq">
+      <div className="mq" aria-hidden="true">
         <div>{mqText}</div>
       </div>
 
@@ -236,13 +226,13 @@ export default function Home() {
         <span className="mut">Calisthenics leads the pack</span>
       </div>
 
-      {/* Responsive Category Grid with Visual Artwork Backgrounds */}
+      {/* Discipline Grid */}
       <div className="homecats">
         <Link
           href="/calis"
           className="mtile cl"
           style={{
-            background: "linear-gradient(180deg, rgba(58, 28, 10, 0.4) 0%, rgba(20, 23, 28, 0.95) 100%)"
+            background: "linear-gradient(180deg, rgba(58, 28, 10, 0.35) 0%, rgba(14, 17, 22, 0.96) 100%)"
           }}
         >
           <img
@@ -259,20 +249,27 @@ export default function Home() {
             }}
           />
           <div style={{ position: "relative", zIndex: 2 }}>
-            <span className="cali-acc">⭐ FOCUS CATEGORY</span>
-            <br />
-            <b style={{ fontSize: "20px" }}>Calisthenics</b>
-            <small>Skill trees · progressions · bodyweight mastery</small>
+            <span className="cali-acc" style={{ display: "block", marginBottom: "4px" }}>
+              FOCUS DISCIPLINE
+            </span>
+            <b>Calisthenics</b>
+            <small>{SKILLS.length} skill trees · progressions · bodyweight mastery</small>
           </div>
         </Link>
 
-        {["weights", "hiit", "cardio", "core", "mobility"].map((c) => (
+        {[
+          ["weights", "Strength"],
+          ["hiit", "Conditioning"],
+          ["cardio", "Endurance"],
+          ["core", "Stability"],
+          ["mobility", "Joint Health"]
+        ].map(([c, eyebrow]) => (
           <Link
             key={c}
             href={`/library?cat=${c}`}
             className="mtile cl"
             style={{
-              background: "linear-gradient(180deg, rgba(20, 23, 28, 0.3) 0%, rgba(20, 23, 28, 0.95) 100%)"
+              background: "linear-gradient(180deg, rgba(17, 21, 27, 0.28) 0%, rgba(14, 17, 22, 0.96) 100%)"
             }}
           >
             <img
@@ -284,90 +281,97 @@ export default function Home() {
                 width: "100%",
                 height: "100%",
                 objectFit: "cover",
-                opacity: 0.35,
+                opacity: 0.34,
                 zIndex: 1
               }}
             />
             <div style={{ position: "relative", zIndex: 2 }}>
-              <span className="pill" style={{ borderColor: CATS[c]?.c, color: CATS[c]?.c, marginBottom: "4px" }}>
-                {CATS[c]?.n.toUpperCase()}
+              <span
+                style={{
+                  display: "block",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  letterSpacing: "0.08em",
+                  color: CATS[c]?.c,
+                  textTransform: "uppercase",
+                  marginBottom: "4px"
+                }}
+              >
+                {eyebrow}
               </span>
-              <br />
-              <b style={{ fontSize: "20px" }}>{CATS[c]?.n}</b>
-              <small>Explore {CATS[c]?.n.toLowerCase()} library & workouts</small>
+              <b>{CATS[c]?.n}</b>
+              <small>Explore {CATS[c]?.n.toLowerCase()} library & form cues</small>
             </div>
           </Link>
         ))}
       </div>
 
-      {/* 10-Year-Old Simple: 3-Step Walkthrough */}
-      <div className="sect" style={{ marginTop: "36px" }}>
-        <h2>How FORGE Works</h2>
-        <span className="mut">Simple as 1, 2, 3</span>
+      {/* How FORGE Works */}
+      <div className="sect" style={{ marginTop: "40px" }}>
+        <h2>How FORGE HIM Works</h2>
+        <span className="mut">Three clear steps</span>
       </div>
       <div className="grid g3">
-        <div className="card" style={{ borderLeft: "4px solid var(--acc)", padding: "20px" }}>
-          <div style={{ fontSize: "32px", marginBottom: "8px" }}>🤸</div>
-          <span className="pill" style={{ borderColor: "var(--acc)", color: "var(--acc)", fontSize: "10px", marginBottom: "6px" }}>
-            STEP 1
+        <div className="card">
+          <span className="mono-num" style={{ fontSize: "12px", fontWeight: 700, color: "var(--acc)", letterSpacing: "0.08em" }}>
+            01
           </span>
-          <b style={{ display: "block", fontSize: "17px", marginTop: "4px" }}>Pick a Skill or Plan</b>
+          <b style={{ display: "block", fontSize: "17px", marginTop: "8px" }}>Pick a Skill or Plan</b>
           <p className="mut sm" style={{ marginTop: "6px" }}>
-            Choose any calisthenics skill tree (Pull-Up, Handstand, Planche) or start a guided routine.
+            Choose any of the {SKILLS.length} calisthenics skill trees or start a structured multi-week program.
           </p>
         </div>
 
-        <div className="card" style={{ borderLeft: "4px solid var(--ok)", padding: "20px" }}>
-          <div style={{ fontSize: "32px", marginBottom: "8px" }}>🎙️</div>
-          <span className="pill" style={{ borderColor: "var(--ok)", color: "var(--ok)", fontSize: "10px", marginBottom: "6px" }}>
-            STEP 2
+        <div className="card">
+          <span className="mono-num" style={{ fontSize: "12px", fontWeight: 700, color: "var(--ok)", letterSpacing: "0.08em" }}>
+            02
           </span>
-          <b style={{ display: "block", fontSize: "17px", marginTop: "4px" }}>Follow the Live Coach</b>
+          <b style={{ display: "block", fontSize: "17px", marginTop: "8px" }}>Follow the Guided Player</b>
           <p className="mut sm" style={{ marginTop: "6px" }}>
-            The app speaks audio cues, counts your 3-2-1 countdowns, and tells you exactly how many reps to perform.
+            Audio chimes, 3-2-1 countdowns, timed isometric holds, and slow-motion form demos keep every set sharp.
           </p>
         </div>
 
-        <div className="card" style={{ borderLeft: "4px solid var(--warn)", padding: "20px" }}>
-          <div style={{ fontSize: "32px", marginBottom: "8px" }}>🏆</div>
-          <span className="pill" style={{ borderColor: "var(--warn)", color: "var(--warn)", fontSize: "10px", marginBottom: "6px" }}>
-            STEP 3
+        <div className="card">
+          <span className="mono-num" style={{ fontSize: "12px", fontWeight: 700, color: "var(--warn)", letterSpacing: "0.08em" }}>
+            03
           </span>
-          <b style={{ display: "block", fontSize: "17px", marginTop: "4px" }}>Earn XP & Level Up</b>
+          <b style={{ display: "block", fontSize: "17px", marginTop: "8px" }}>Track Standards & Streaks</b>
           <p className="mut sm" style={{ marginTop: "6px" }}>
-            Check off completed levels, earn athlete XP, and build unbroken daily training streaks!
+            Check off conquered levels, log monthly PR tests, and build unbroken daily training consistency.
           </p>
         </div>
       </div>
 
+      {/* Philosophy */}
       <div className="sect">
         <h2>Why Calisthenics First?</h2>
       </div>
       <div className="grid g3">
         <div className="card">
-          <b style={{ fontSize: "16px", color: "var(--acc)" }}>📐 Relative Strength</b>
+          <b style={{ fontSize: "16px", color: "var(--tx)" }}>Relative Strength</b>
           <p className="mut sm" style={{ marginTop: "6px" }}>
-            Being strong FOR your size beats machine numbers. Every kilo must earn its place.
+            Being strong for your bodyweight transfers to every sport. Every kilo earns its place.
           </p>
         </div>
         <div className="card">
-          <b style={{ fontSize: "16px", color: "var(--ok)" }}>🔋 Zero Excuses</b>
+          <b style={{ fontSize: "16px", color: "var(--tx)" }}>Zero Excuses</b>
           <p className="mut sm" style={{ marginTop: "6px" }}>
-            A bar and a floor is a full gym. Travel-proof, weatherproof, membership-optional.
+            A bar and a floor make a complete gym — travel-proof, weatherproof, and membership-optional.
           </p>
         </div>
         <div className="card">
-          <b style={{ fontSize: "16px", color: "var(--warn)" }}>🎯 Skills, Not Sets</b>
+          <b style={{ fontSize: "16px", color: "var(--tx)" }}>Skills, Not Just Sets</b>
           <p className="mut sm" style={{ marginTop: "6px" }}>
-            Muscle-ups and handstands turn training into mastery — motivation that never runs out.
+            Muscle-ups, handstands, and levers turn training into tangible mastery that keeps motivation high.
           </p>
         </div>
       </div>
 
-      {/* Interactive FAQ Section */}
-      <div className="sect" style={{ marginTop: "48px" }}>
+      {/* FAQ Section */}
+      <div className="sect" style={{ marginTop: "44px" }}>
         <h2>Frequently Asked Questions</h2>
-        <span className="mut">Everything you need to know</span>
+        <span className="mut">Quick answers</span>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -378,23 +382,42 @@ export default function Home() {
               key={i}
               className="card"
               style={{
-                cursor: "pointer",
-                padding: "16px 20px",
-                borderColor: isOpen ? "var(--acc)" : "var(--ln)",
-                transition: "0.2s ease"
+                padding: 0,
+                borderColor: isOpen ? "rgba(255, 107, 44, 0.55)" : "var(--ln)",
+                transition: "border-color 0.18s ease"
               }}
-              onClick={() => toggleFaq(i)}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
-                <b style={{ fontSize: "15.5px", color: isOpen ? "var(--acc)" : "var(--tx)" }}>
-                  {faq.q}
-                </b>
-                <span style={{ fontSize: "18px", color: "var(--mut)", transform: isOpen ? "rotate(45deg)" : "rotate(0deg)", transition: "0.2s" }}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => toggleFaq(i)}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "12px",
+                  padding: "16px 20px",
+                  textAlign: "left"
+                }}
+              >
+                <b style={{ fontSize: "15px", color: isOpen ? "var(--acc)" : "var(--tx)" }}>{faq.q}</b>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    fontSize: "20px",
+                    lineHeight: 1,
+                    color: isOpen ? "var(--acc)" : "var(--mut)",
+                    transform: isOpen ? "rotate(45deg)" : "rotate(0deg)",
+                    transition: "transform 0.18s ease",
+                    flexShrink: 0
+                  }}
+                >
                   +
                 </span>
-              </div>
+              </button>
               {isOpen && (
-                <p className="mut sm" style={{ marginTop: "10px", lineHeight: "1.6", fontSize: "13.5px" }}>
+                <p className="mut sm" style={{ padding: "0 20px 18px", lineHeight: 1.65, fontSize: "13.5px" }}>
                   {faq.a}
                 </p>
               )}
@@ -404,10 +427,7 @@ export default function Home() {
       </div>
 
       {/* Routine Detail Modal */}
-      <WorkoutModal
-        workout={previewWorkout}
-        onClose={() => setPreviewWorkout(null)}
-      />
+      <WorkoutModal workout={previewWorkout} onClose={() => setPreviewWorkout(null)} />
     </div>
   );
 }
